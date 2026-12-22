@@ -57,9 +57,6 @@ let spins = parseInt(localStorage.getItem("nyanSpins")) || 0;
 let lastSyncedWiggles = wiggles;
 let lastSyncedSpins = spins;
 
-if (userWigglesEl) userWigglesEl.innerText = wiggles;
-if (userSpinsEl) userSpinsEl.innerText = spins;
-
 const API_URL = "https://api.kovu.dog/nyan.php";
 
 let isMemeActive = false;
@@ -68,6 +65,10 @@ let lastSaveTime = 0;
 let lastApiSyncElapsed = 0;
 let lastApiSyncTime = 0;
 let syncInFlightPromise = null;
+let statsFetchController = null;
+let usernameDebounceTimer = null;
+let isSwitchingUsername = false;
+let queuedUsername = null;
 
 let menuSyncInterval = null;
 
@@ -76,29 +77,112 @@ if (usernameInput) usernameInput.value = username;
 
 let highScore = parseFloat(localStorage.getItem("nyanHighScore")) || 0;
 let baseTotalScore = parseFloat(localStorage.getItem("nyanTotalScore")) || 0;
-let lastSyncedTotalScore = baseTotalScore;
 
-if (userHighScoreEl) userHighScoreEl.innerText = formatTime(highScore);
-if (userTotalScoreEl) userTotalScoreEl.innerText = formatTime(baseTotalScore);
+function saveLocalUserStats(currentTotal) {
+  localStorage.setItem("nyanHighScore", highScore.toString());
+  localStorage.setItem("nyanTotalScore", currentTotal.toString());
+  localStorage.setItem("nyanWiggles", wiggles.toString());
+  localStorage.setItem("nyanSpins", spins.toString());
+}
+
+function renderUserStats(currentTotal) {
+  if (userHighScoreEl) userHighScoreEl.innerText = formatTime(highScore);
+  if (userTotalScoreEl) userTotalScoreEl.innerText = formatTime(currentTotal);
+  if (userWigglesEl) userWigglesEl.innerText = formatCount(wiggles);
+  if (userSpinsEl) userSpinsEl.innerText = formatCount(spins);
+}
+
+renderUserStats(baseTotalScore);
 
 fetchGlobalStats();
 
+async function commitUsernameChange(rawUsername) {
+  if (isSwitchingUsername) {
+    queuedUsername = rawUsername;
+    return;
+  }
+
+  const nextUsername = rawUsername.trim();
+  if (nextUsername === username) return;
+
+  const previousUsername = username;
+  const switchingNamedUser = previousUsername !== "";
+
+  isSwitchingUsername = true;
+  try {
+    if (isMemeActive && switchingNamedUser) {
+      if (syncInFlightPromise) await syncInFlightPromise;
+
+      const now = performance.now();
+      const elapsed = (now - nyanStartTime) / 1000;
+      lastApiSyncTime = now;
+      await updateGlobalStats(highScore, elapsed, previousUsername);
+      lastApiSyncElapsed = elapsed;
+    }
+
+    username = nextUsername;
+    localStorage.setItem("nyanUsername", username);
+
+    if (switchingNamedUser) {
+      const elapsed = isMemeActive
+        ? (performance.now() - nyanStartTime) / 1000
+        : 0;
+      highScore = 0;
+      baseTotalScore = -elapsed;
+      wiggles = 0;
+      spins = 0;
+      lastSyncedWiggles = 0;
+      lastSyncedSpins = 0;
+      if (isMemeActive) lastApiSyncElapsed = elapsed;
+
+      saveLocalUserStats(0);
+      renderUserStats(0);
+    }
+
+    await fetchGlobalStats({ replaceUserStats: switchingNamedUser });
+  } finally {
+    isSwitchingUsername = false;
+    if (queuedUsername !== null) {
+      const pending = queuedUsername;
+      queuedUsername = null;
+      commitUsernameChange(pending);
+    }
+  }
+}
+
 if (usernameInput) {
   usernameInput.addEventListener("input", (e) => {
-    username = e.target.value.trim();
-    localStorage.setItem("nyanUsername", username);
-    fetchGlobalStats();
+    clearTimeout(usernameDebounceTimer);
+    const value = e.target.value;
+    usernameDebounceTimer = setTimeout(() => {
+      commitUsernameChange(value);
+    }, 400);
+  });
+
+  usernameInput.addEventListener("change", (e) => {
+    clearTimeout(usernameDebounceTimer);
+    commitUsernameChange(e.target.value);
   });
 }
 
-async function fetchGlobalStats() {
+async function fetchGlobalStats({ replaceUserStats = false } = {}) {
+  const requestedUsername = username;
+
+  if (statsFetchController) {
+    statsFetchController.abort();
+  }
+  const controller = new AbortController();
+  statsFetchController = controller;
+
   try {
-    const url = username
-      ? `${API_URL}?username=${encodeURIComponent(username)}`
+    const url = requestedUsername
+      ? `${API_URL}?username=${encodeURIComponent(requestedUsername)}`
       : API_URL;
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) return;
     const data = await response.json();
+
+    if (statsFetchController !== controller) return;
 
     if (globalHighScoreEl && data.global_best !== undefined) {
       globalHighScoreEl.innerText = formatTime(data.global_best);
@@ -112,31 +196,82 @@ async function fetchGlobalStats() {
     if (globalSpinsEl && data.global_spins !== undefined)
       globalSpinsEl.innerText = formatCount(data.global_spins);
 
-    if (username !== "") {
-      highScore = Math.max(highScore, data.user_best || 0);
+    if (requestedUsername !== "" && requestedUsername === username) {
+      const serverBest = Number(data.user_best) || 0;
+      const serverTotal = Number(data.user_total) || 0;
+      const serverWiggles = Number(data.user_wiggles) || 0;
+      const serverSpins = Number(data.user_spins) || 0;
 
-      if (!isMemeActive) {
-        baseTotalScore = Math.max(baseTotalScore, data.user_total || 0);
-        wiggles = Math.max(wiggles, data.user_wiggles || 0);
-        spins = Math.max(spins, data.user_spins || 0);
+      if (replaceUserStats) {
+        const unsyncedWiggles = Math.max(0, wiggles - lastSyncedWiggles);
+        const unsyncedSpins = Math.max(0, spins - lastSyncedSpins);
 
-        lastSyncedTotalScore = baseTotalScore;
-        lastSyncedWiggles = wiggles;
-        lastSyncedSpins = spins;
+        highScore = serverBest;
+        wiggles = serverWiggles + unsyncedWiggles;
+        spins = serverSpins + unsyncedSpins;
+        lastSyncedWiggles = serverWiggles;
+        lastSyncedSpins = serverSpins;
 
-        if (userTotalScoreEl)
-          userTotalScoreEl.innerText = formatTime(baseTotalScore);
-        if (userWigglesEl) userWigglesEl.innerText = formatCount(wiggles);
-        if (userSpinsEl) userSpinsEl.innerText = formatCount(spins);
+        if (isMemeActive) {
+          const elapsed = (performance.now() - nyanStartTime) / 1000;
+          baseTotalScore = serverTotal - lastApiSyncElapsed;
+          const currentTotal = baseTotalScore + elapsed;
+          saveLocalUserStats(currentTotal);
+          renderUserStats(currentTotal);
+        } else {
+          baseTotalScore = serverTotal;
+          saveLocalUserStats(baseTotalScore);
+          renderUserStats(baseTotalScore);
+        }
+      } else {
+        highScore = Math.max(highScore, serverBest);
+
+        if (!isMemeActive) {
+          baseTotalScore = Math.max(baseTotalScore, serverTotal);
+          wiggles = Math.max(wiggles, serverWiggles);
+          spins = Math.max(spins, serverSpins);
+
+          lastSyncedWiggles = wiggles;
+          lastSyncedSpins = spins;
+
+          saveLocalUserStats(baseTotalScore);
+          renderUserStats(baseTotalScore);
+        } else {
+          const elapsed = (performance.now() - nyanStartTime) / 1000;
+          const unsyncedElapsed = Math.max(0, elapsed - lastApiSyncElapsed);
+          const unsyncedWiggles = Math.max(0, wiggles - lastSyncedWiggles);
+          const unsyncedSpins = Math.max(0, spins - lastSyncedSpins);
+
+          const currentTotal = Math.max(
+            baseTotalScore + elapsed,
+            serverTotal + unsyncedElapsed,
+          );
+          baseTotalScore = currentTotal - elapsed;
+
+          wiggles = Math.max(wiggles, serverWiggles + unsyncedWiggles);
+          spins = Math.max(spins, serverSpins + unsyncedSpins);
+          lastSyncedWiggles = wiggles - unsyncedWiggles;
+          lastSyncedSpins = spins - unsyncedSpins;
+
+          renderUserStats(currentTotal);
+        }
       }
-      if (userHighScoreEl) userHighScoreEl.innerText = formatTime(highScore);
     }
   } catch (error) {
+    if (error.name === "AbortError") return;
     console.error("Failed to fetch stats:", error);
+  } finally {
+    if (statsFetchController === controller) {
+      statsFetchController = null;
+    }
   }
 }
 
-async function updateGlobalStats(currentHighScore, currentElapsed) {
+async function updateGlobalStats(
+  currentHighScore,
+  currentElapsed,
+  targetUsername = username,
+) {
   if (syncInFlightPromise) return syncInFlightPromise;
 
   const addedTime = Math.max(0, currentElapsed - lastApiSyncElapsed);
@@ -151,7 +286,7 @@ async function updateGlobalStats(currentHighScore, currentElapsed) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          username: username,
+          username: targetUsername,
           best: currentHighScore,
           addedTime: addedTime,
           addedWiggles: addedWiggles,
@@ -183,24 +318,26 @@ function updateCounter() {
 
   counterEl.innerText = formatTime(elapsed);
 
-  if (elapsed > highScore) {
-    highScore = elapsed;
-    if (userHighScoreEl) userHighScoreEl.innerText = formatTime(highScore);
-  }
+  if (!isSwitchingUsername) {
+    if (elapsed > highScore) {
+      highScore = elapsed;
+      if (userHighScoreEl) userHighScoreEl.innerText = formatTime(highScore);
+    }
 
-  const currentTotal = baseTotalScore + elapsed;
-  if (userTotalScoreEl) userTotalScoreEl.innerText = formatTime(currentTotal);
+    const currentTotal = baseTotalScore + elapsed;
+    if (userTotalScoreEl) userTotalScoreEl.innerText = formatTime(currentTotal);
 
-  // 1. Local Storage Sync (Every 1 second)
-  if (now - lastSaveTime > 1000) {
-    localStorage.setItem("nyanHighScore", highScore.toString());
-    localStorage.setItem("nyanTotalScore", currentTotal.toString());
-    lastSaveTime = now;
+    // 1. Local Storage Sync (Every 1 second)
+    if (now - lastSaveTime > 1000) {
+      localStorage.setItem("nyanHighScore", highScore.toString());
+      localStorage.setItem("nyanTotalScore", currentTotal.toString());
+      lastSaveTime = now;
 
-    // 2. Global Server Sync (Every 5 seconds)
-    if (now - lastApiSyncTime > 5000) {
-      lastApiSyncTime = now;
-      updateGlobalStats(highScore, elapsed);
+      // 2. Global Server Sync (Every 5 seconds)
+      if (now - lastApiSyncTime > 5000) {
+        lastApiSyncTime = now;
+        updateGlobalStats(highScore, elapsed);
+      }
     }
   }
 
@@ -333,9 +470,11 @@ async function toggleMenu() {
     overlay.classList.add("visible");
 
     if (menuSyncInterval) clearInterval(menuSyncInterval);
-    menuSyncInterval = setInterval(fetchGlobalStats, 5000);
+    menuSyncInterval = setInterval(() => {
+      if (!isSwitchingUsername) fetchGlobalStats();
+    }, 5000);
 
-    if (isMemeActive) {
+    if (isMemeActive && !isSwitchingUsername) {
       if (syncInFlightPromise) await syncInFlightPromise;
 
       const now = performance.now();
@@ -344,7 +483,7 @@ async function toggleMenu() {
       await updateGlobalStats(highScore, elapsed);
     }
 
-    if (menu.classList.contains("open")) {
+    if (menu.classList.contains("open") && !isSwitchingUsername) {
       fetchGlobalStats();
     }
   }
