@@ -877,48 +877,197 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+function makeStripes(bands) {
+  let cursor = 0;
+  const stops = bands.map((band) => {
+    const [color, weight] = Array.isArray(band)
+      ? band
+      : [band, 100 / bands.length];
+    const start = cursor;
+    cursor += weight;
+    return `${color} ${start.toFixed(2)}%, ${color} ${Math.min(100, cursor).toFixed(2)}%`;
+  });
+  return `linear-gradient(to bottom, ${stops.join(", ")})`;
+}
+
 const THEMES = [
   {
     id: "classic",
     label: "Classic",
     bg: "#003366",
     starColor: "#ffffff",
+    trail: null,
     trailFilter: "none",
-    disco: false,
+    className: null,
   },
   {
     id: "synthwave",
     label: "Synthwave",
     bg: "#240046",
     starColor: "#ff70d9",
+    trail: null,
     trailFilter: "saturate(1.3) hue-rotate(-25deg)",
-    disco: false,
+    className: null,
   },
   {
     id: "gameboy",
     label: "Game Boy",
     bg: "#0f380f",
     starColor: "#9bbc0f",
+    trail: null,
     trailFilter: "grayscale(1) sepia(1) hue-rotate(48deg) saturate(2.5)",
-    disco: false,
+    className: null,
   },
   {
     id: "space",
     label: "Deep Space",
     bg: "#050510",
     starColor: "#c8e4ff",
+    trail: null,
     trailFilter: "brightness(1.1) saturate(1.15)",
-    disco: false,
+    className: null,
   },
   {
     id: "disco",
     label: "Disco",
     bg: "#3d0066",
     starColor: "#ffffff",
+    trail: null,
     trailFilter: "saturate(1.2)",
-    disco: true,
+    className: "theme-disco",
+  },
+  {
+    id: "aurora",
+    label: "Aurora",
+    bg: "#041824",
+    starColor: "#d8f8ff",
+    trail: makeStripes([
+      "#6c3ce9",
+      "#3b6ef6",
+      "#00c2ff",
+      "#2df5b0",
+      "#00c96b",
+      "#0b7a75",
+    ]),
+    trailFilter: "none",
+    className: null,
+  },
+  {
+    id: "sunset",
+    label: "Sunset",
+    bg: "#2b0f2f",
+    starColor: "#ffe5a3",
+    trail: makeStripes([
+      "#7a1c6f",
+      "#d92b6b",
+      "#ff5e5b",
+      "#ff9a3c",
+      "#ffd166",
+      "#fff3b0",
+    ]),
+    trailFilter: "none",
+    className: null,
+  },
+  {
+    id: "pastel",
+    label: "Pastel",
+    bg: "#2a2245",
+    starColor: "#fff7e6",
+    trail: makeStripes([
+      "#ffadad",
+      "#ffd6a5",
+      "#fdffb6",
+      "#caffbf",
+      "#9bf6ff",
+      "#bdb2ff",
+    ]),
+    trailFilter: "none",
+    className: null,
+  },
+  {
+    id: "noir",
+    label: "Noir",
+    bg: "#141414",
+    starColor: "#e0e0e0",
+    trail: makeStripes([
+      "#ffffff",
+      "#cccccc",
+      "#999999",
+      "#666666",
+      "#3d3d3d",
+      "#1f1f1f",
+    ]),
+    trailFilter: "none",
+    className: null,
+  },
+  {
+    id: "cyberpunk",
+    label: "Cyberpunk",
+    bg: "#08101c",
+    starColor: "#00f5ff",
+    trail: makeStripes([
+      "#ff007f",
+      "#d600ff",
+      "#7b2cbf",
+      "#0066ff",
+      "#00f5ff",
+      "#fcee09",
+    ]),
+    trailFilter: "none",
+    className: null,
+  },
+  {
+    id: "lesbian",
+    label: "Lesbian",
+    bg: "#260c1a",
+    starColor: "#ffe8f0",
+    trail: makeStripes(["#d52d00", "#ff9a56", "#ffffff", "#d362a4", "#a30262"]),
+    trailFilter: "none",
+    className: null,
+  },
+  {
+    id: "gay",
+    label: "Gay",
+    bg: "#081c24",
+    starColor: "#e0fff7",
+    trail: makeStripes(["#078d70", "#98e8c1", "#ffffff", "#7bade2", "#3d1a78"]),
+    trailFilter: "none",
+    className: null,
+  },
+  {
+    id: "bisexual",
+    label: "Bisexual",
+    bg: "#180b29",
+    starColor: "#f2d6ff",
+    trail: makeStripes([
+      ["#d60270", 40],
+      ["#9b4f96", 20],
+      ["#0038a8", 40],
+    ]),
+    trailFilter: "none",
+    className: null,
+  },
+  {
+    id: "trans",
+    label: "Trans",
+    bg: "#141e30",
+    starColor: "#ffffff",
+    trail: makeStripes(["#5bcefa", "#f5a9b8", "#ffffff", "#f5a9b8", "#5bcefa"]),
+    trailFilter: "none",
+    className: null,
+  },
+  {
+    id: "nonbinary",
+    label: "Nonbinary",
+    bg: "#1b1026",
+    starColor: "#fff6b3",
+    trail: makeStripes(["#fcf434", "#ffffff", "#9c59d1", "#2c2c2c"]),
+    trailFilter: "none",
+    className: null,
   },
 ];
+
+const THEME_CLASSES = THEMES.map((t) => t.className).filter(Boolean);
 
 const savedThemeId = safeGetStorage("nyanTheme");
 let currentThemeIndex = Math.max(
@@ -928,8 +1077,15 @@ let currentThemeIndex = Math.max(
 
 function applyTheme() {
   const theme = THEMES[currentThemeIndex];
-  document.documentElement.classList.toggle("theme-disco", theme.disco);
+  for (const cls of THEME_CLASSES) {
+    document.documentElement.classList.toggle(cls, cls === theme.className);
+  }
   document.documentElement.style.setProperty("--theme-bg", theme.bg);
+  if (theme.trail) {
+    document.documentElement.style.setProperty("--theme-trail", theme.trail);
+  } else {
+    document.documentElement.style.removeProperty("--theme-trail");
+  }
 
   if (window.starfield) {
     window.starfield.setColor(theme.starColor);

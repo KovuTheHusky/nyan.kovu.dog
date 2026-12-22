@@ -112,13 +112,13 @@ html.theme-disco body {
 .rainbow-slice {
   width: 25px;
   flex-shrink: 0;
-  background: linear-gradient(to bottom,
+  background: var(--theme-trail, linear-gradient(to bottom,
       #ff0000 0%, #ff0000 16.6%,
       #ff9900 16.6%, #ff9900 33.2%,
       #ffff00 33.2%, #ffff00 49.8%,
       #33ff00 49.8%, #33ff00 66.4%,
       #0099ff 66.4%, #0099ff 83%,
-      #6633ff 83%, #6633ff 100%);
+      #6633ff 83%, #6633ff 100%));
   animation: undulate 0.4s infinite alternate ease-in-out;
 }
 
