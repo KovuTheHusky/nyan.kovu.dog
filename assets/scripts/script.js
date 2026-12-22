@@ -122,14 +122,13 @@ if (volumeSlider && volumeWrapper) {
 // Load saved speed or default to 1.0x
 let currentSpeed = clampSpeed(safeGetStorage("nyanSpeed"));
 
-function applySpeed() {
-  if (bgMusic) {
-    bgMusic.preservesPitch = false;
-    bgMusic.mozPreservesPitch = false;
-    bgMusic.webkitPreservesPitch = false;
-    bgMusic.playbackRate = currentSpeed;
-  }
+if (bgMusic) {
+  bgMusic.preservesPitch = false;
+  bgMusic.mozPreservesPitch = false;
+  bgMusic.webkitPreservesPitch = false;
+}
 
+function applyAnimationSpeed() {
   if (window.starfield) {
     window.starfield.setSpeed(currentSpeed);
   }
@@ -145,6 +144,17 @@ function applySpeed() {
       anim.playbackRate = currentSpeed;
     }
   }
+}
+
+function applySpeed() {
+  if (bgMusic) {
+    bgMusic.defaultPlaybackRate = currentSpeed;
+    if (bgMusic.playbackRate !== currentSpeed) {
+      bgMusic.playbackRate = currentSpeed;
+    }
+  }
+
+  applyAnimationSpeed();
 
   if (speedSlider && speedWrapper) {
     const fillPercent =
@@ -550,7 +560,7 @@ function syncRainbowSlices() {
       fragment.appendChild(slice);
     }
     rainbowTrail.appendChild(fragment);
-    if (currentSpeed !== 1) applySpeed();
+    if (currentSpeed !== 1) applyAnimationSpeed();
   } else if (current > needed) {
     for (let i = current; i > needed; i--) {
       rainbowTrail.lastElementChild.remove();
@@ -564,6 +574,8 @@ window.addEventListener("resize", syncRainbowSlices);
 sticker.addEventListener("click", () => {
   if (!isMemeActive) {
     bgMusic.volume = currentVolume;
+    bgMusic.defaultPlaybackRate = currentSpeed;
+    bgMusic.playbackRate = currentSpeed;
     bgMusic.play().catch((error) => {
       console.log("Audio playback was blocked:", error);
     });
@@ -585,7 +597,7 @@ sticker.addEventListener("click", () => {
     requestAnimationFrame(updateCounter);
 
     syncRainbowSlices();
-    applySpeed();
+    applyAnimationSpeed();
     isMemeActive = true;
   } else {
     if (
