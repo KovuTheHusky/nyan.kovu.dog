@@ -64,7 +64,7 @@
       </svg>
     </button>
 
-    <button id="version-btn" class="game-btn">26.5</button>
+    <button id="version-btn" class="game-btn">26.6</button>
 
     <div id="side-menu" inert>
       <button
@@ -75,7 +75,7 @@
         Close Menu
       </button>
       <div class="game-btn menu-item volume-wrapper" id="volume-wrapper">
-        <span class="volume-label">Volume</span>
+        <span class="volume-label" id="volume-label">Volume: 50%</span>
         <input
           type="range"
           id="volume-slider"
@@ -86,6 +86,19 @@
           value="0.5"
         />
       </div>
+      <div class="game-btn menu-item volume-wrapper" id="speed-wrapper">
+        <span class="volume-label" id="speed-label">Speed: 1.0x</span>
+        <input
+          type="range"
+          id="speed-slider"
+          aria-label="Speed"
+          min="0.5"
+          max="1.5"
+          step="0.05"
+          value="1"
+        />
+      </div>
+      <button id="theme-btn" class="game-btn menu-item">Theme: Classic</button>
       <button class="game-btn menu-item menu-label" disabled>
         Your Statistics
       </button>

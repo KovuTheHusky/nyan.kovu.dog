@@ -50,8 +50,14 @@ const globalSpinsEl = document.getElementById("global-spins-display");
 
 const volumeWrapper = document.getElementById("volume-wrapper");
 const volumeSlider = document.getElementById("volume-slider");
+const volumeLabel = document.getElementById("volume-label");
+const speedWrapper = document.getElementById("speed-wrapper");
+const speedSlider = document.getElementById("speed-slider");
+const speedLabel = document.getElementById("speed-label");
+const themeBtn = document.getElementById("theme-btn");
 const sideMenu = document.getElementById("side-menu");
 const menuOverlay = document.getElementById("menu-overlay");
+const versionBtn = document.getElementById("version-btn");
 
 function safeGetStorage(key) {
   try {
@@ -75,6 +81,15 @@ function clampVolume(value) {
   return Math.min(1, Math.max(0, num));
 }
 
+const MIN_SPEED = 0.5;
+const MAX_SPEED = 1.5;
+
+function clampSpeed(value) {
+  const num = parseFloat(value);
+  if (!Number.isFinite(num)) return 1;
+  return Math.min(MAX_SPEED, Math.max(MIN_SPEED, num));
+}
+
 // Load saved volume or default to 50%
 let currentVolume = clampVolume(safeGetStorage("nyanVolume"));
 if (bgMusic) bgMusic.volume = currentVolume;
@@ -83,6 +98,9 @@ if (volumeSlider && volumeWrapper) {
   volumeSlider.value = currentVolume;
   // Paint the initial background fill
   volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
+  if (volumeLabel) {
+    volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
+  }
 
   volumeSlider.addEventListener("input", (e) => {
     currentVolume = clampVolume(e.target.value);
@@ -90,11 +108,62 @@ if (volumeSlider && volumeWrapper) {
     // Update the audio
     if (bgMusic) bgMusic.volume = currentVolume;
 
-    // Update the visual gauge fill
+    // Update the visual gauge fill and label
     volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
+    if (volumeLabel) {
+      volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
+    }
 
     // Save preference
     safeSetStorage("nyanVolume", currentVolume.toString());
+  });
+}
+
+// Load saved speed or default to 1.0x
+let currentSpeed = clampSpeed(safeGetStorage("nyanSpeed"));
+
+function applySpeed() {
+  if (bgMusic) {
+    bgMusic.preservesPitch = false;
+    bgMusic.mozPreservesPitch = false;
+    bgMusic.webkitPreservesPitch = false;
+    bgMusic.playbackRate = currentSpeed;
+  }
+
+  if (window.starfield) {
+    window.starfield.setSpeed(currentSpeed);
+  }
+
+  const animatedTargets = [
+    stickerBobWrapper,
+    sticker,
+    ...(rainbowTrail ? rainbowTrail.children : []),
+  ];
+  for (const el of animatedTargets) {
+    if (!el || typeof el.getAnimations !== "function") continue;
+    for (const anim of el.getAnimations()) {
+      anim.playbackRate = currentSpeed;
+    }
+  }
+
+  if (speedSlider && speedWrapper) {
+    const fillPercent =
+      ((currentSpeed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED)) * 100;
+    speedSlider.value = currentSpeed;
+    speedWrapper.style.setProperty("--vol-fill", `${fillPercent}%`);
+  }
+  if (speedLabel) {
+    speedLabel.textContent = `Speed: ${currentSpeed.toFixed(2).replace(/0$/, "")}x`;
+  }
+}
+
+applySpeed();
+
+if (speedSlider && speedWrapper) {
+  speedSlider.addEventListener("input", (e) => {
+    currentSpeed = clampSpeed(e.target.value);
+    applySpeed();
+    safeSetStorage("nyanSpeed", currentSpeed.toString());
   });
 }
 
@@ -481,6 +550,7 @@ function syncRainbowSlices() {
       fragment.appendChild(slice);
     }
     rainbowTrail.appendChild(fragment);
+    if (currentSpeed !== 1) applySpeed();
   } else if (current > needed) {
     for (let i = current; i > needed; i--) {
       rainbowTrail.lastElementChild.remove();
@@ -514,12 +584,15 @@ sticker.addEventListener("click", () => {
     persistenceInterval = setInterval(syncProgress, 1000);
     requestAnimationFrame(updateCounter);
 
+    syncRainbowSlices();
+    applySpeed();
     isMemeActive = true;
   } else {
     if (
       sticker.classList.contains("extra-seesaw") ||
       sticker.classList.contains("spin") ||
-      sticker.classList.contains("spin-ccw")
+      sticker.classList.contains("spin-ccw") ||
+      sticker.classList.contains("warp-boost")
     ) {
       return;
     }
@@ -605,3 +678,101 @@ document.addEventListener("keydown", (e) => {
     toggleMenu();
   }
 });
+
+const THEMES = [
+  {
+    id: "classic",
+    label: "Classic",
+    bg: "#003366",
+    starColor: "#ffffff",
+    trailFilter: "none",
+    disco: false,
+  },
+  {
+    id: "synthwave",
+    label: "Synthwave",
+    bg: "#240046",
+    starColor: "#ff70d9",
+    trailFilter: "saturate(1.3) hue-rotate(-25deg)",
+    disco: false,
+  },
+  {
+    id: "gameboy",
+    label: "Game Boy",
+    bg: "#0f380f",
+    starColor: "#9bbc0f",
+    trailFilter: "grayscale(1) sepia(1) hue-rotate(48deg) saturate(2.5)",
+    disco: false,
+  },
+  {
+    id: "space",
+    label: "Deep Space",
+    bg: "#050510",
+    starColor: "#c8e4ff",
+    trailFilter: "brightness(1.1) saturate(1.15)",
+    disco: false,
+  },
+  {
+    id: "disco",
+    label: "Disco",
+    bg: "#3d0066",
+    starColor: "#ffffff",
+    trailFilter: "saturate(1.2)",
+    disco: true,
+  },
+];
+
+const savedThemeId = safeGetStorage("nyanTheme");
+let currentThemeIndex = Math.max(
+  0,
+  THEMES.findIndex((t) => t.id === savedThemeId),
+);
+
+function applyTheme() {
+  const theme = THEMES[currentThemeIndex];
+  document.body.classList.toggle("theme-disco", theme.disco);
+  document.body.style.backgroundColor = theme.bg;
+
+  if (window.starfield) {
+    window.starfield.setColor(theme.starColor);
+  }
+  if (rainbowTrail) {
+    rainbowTrail.style.filter = theme.trailFilter;
+  }
+  if (themeBtn) {
+    themeBtn.textContent = `Theme: ${theme.label}`;
+  }
+}
+
+applyTheme();
+
+if (themeBtn) {
+  themeBtn.addEventListener("click", () => {
+    currentThemeIndex = (currentThemeIndex + 1) % THEMES.length;
+    applyTheme();
+    safeSetStorage("nyanTheme", THEMES[currentThemeIndex].id);
+  });
+}
+
+if (versionBtn) {
+  versionBtn.addEventListener("click", () => {
+    if (!isMemeActive) return;
+    if (sticker && sticker.classList.contains("warp-boost")) return;
+
+    if (window.starfield) {
+      window.starfield.triggerWarp(3000);
+    }
+
+    if (sticker) {
+      sticker.classList.remove("extra-seesaw", "spin", "spin-ccw");
+      sticker.classList.add("warp-boost");
+      sticker.addEventListener(
+        "animationend",
+        () => {
+          sticker.classList.remove("warp-boost");
+        },
+        { once: true },
+      );
+    }
+  });
+}

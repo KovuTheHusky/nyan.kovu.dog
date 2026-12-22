@@ -17,6 +17,7 @@ body {
 
 body {
   background-color: #003366;
+  transition: background-color 0.4s ease;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -24,6 +25,31 @@ body {
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
+}
+
+body.theme-disco {
+  animation: disco-sky 6s linear infinite;
+}
+
+@keyframes disco-sky {
+  0% {
+    background-color: #3d0066;
+  }
+  20% {
+    background-color: #003b66;
+  }
+  40% {
+    background-color: #00523b;
+  }
+  60% {
+    background-color: #5c4b00;
+  }
+  80% {
+    background-color: #66002b;
+  }
+  100% {
+    background-color: #3d0066;
+  }
 }
 
 #star-container {
@@ -206,6 +232,40 @@ body {
 
   100% {
     transform: rotate(-360deg);
+  }
+}
+
+.warp-boost {
+  animation: warp-boost-anim 3s ease-in-out both !important;
+}
+
+@keyframes warp-boost-anim {
+  0% {
+    transform: translateX(0) scale(1) rotate(0deg);
+  }
+
+  15% {
+    transform: translateX(18px) scale(1.08) rotate(8deg);
+  }
+
+  28% {
+    transform: translateX(15px) translateY(-3px) scale(1.07) rotate(6deg);
+  }
+
+  42% {
+    transform: translateX(21px) translateY(2px) scale(1.09) rotate(9deg);
+  }
+
+  55% {
+    transform: translateX(16px) translateY(-2px) scale(1.07) rotate(7deg);
+  }
+
+  68% {
+    transform: translateX(19px) translateY(1px) scale(1.08) rotate(8deg);
+  }
+
+  100% {
+    transform: translateX(0) scale(1) rotate(0deg);
   }
 }
 
@@ -438,7 +498,8 @@ a.game-btn {
   color: #fff;
 }
 
-#volume-slider {
+#volume-slider,
+#speed-slider {
   position: absolute;
   top: 0;
   left: 0;
