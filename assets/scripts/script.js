@@ -30,7 +30,6 @@ const formatCompactCount = (num) => {
 const sticker = document.getElementById("sticker");
 const stickerBobWrapper = document.getElementById("sticker-bob-wrapper");
 const rainbowTrail = document.getElementById("rainbow-trail");
-const bgMusic = document.getElementById("bg-music");
 const starContainer = document.getElementById("star-container");
 const counterContainer = document.getElementById("counter-container");
 const startContainer = document.getElementById("start-container");
@@ -90,54 +89,173 @@ function clampSpeed(value) {
   return Math.min(MAX_SPEED, Math.max(MIN_SPEED, num));
 }
 
-function supportsMediaVolume() {
-  const testAudio = document.createElement("audio");
-  testAudio.volume = 0.5;
-  return testAudio.volume !== 1;
+// Load saved volume and speed preferences
+let currentVolume = clampVolume(safeGetStorage("nyanVolume"));
+let currentSpeed = clampSpeed(safeGetStorage("nyanSpeed"));
+
+const BG_MUSIC_URLS = ["assets/sounds/sound.m4a", "assets/sounds/sound.webm"];
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+
+let audioCtx = null;
+let masterGain = null;
+let bgMusicBuffer = null;
+let bgMusicBufferPromise = null;
+let bgMusicSource = null;
+
+function ensureAudioContext() {
+  if (!audioCtx && AudioCtx) {
+    audioCtx = new AudioCtx();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = currentVolume;
+    masterGain.connect(audioCtx.destination);
+  }
+  return audioCtx;
 }
 
-// Load saved volume or default to 50%
-let currentVolume = clampVolume(safeGetStorage("nyanVolume"));
-const canControlVolume = supportsMediaVolume();
-if (bgMusic && canControlVolume) bgMusic.volume = currentVolume;
+async function loadAudioBuffer(urls) {
+  const ctx = ensureAudioContext();
+  if (!ctx) return null;
+
+  for (const url of urls) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) continue;
+      const arrayBuffer = await response.arrayBuffer();
+      return await ctx.decodeAudioData(arrayBuffer);
+    } catch (error) {
+      console.warn(`Failed to decode ${url}:`, error);
+    }
+  }
+  return null;
+}
+
+function startBgMusicSource(buffer) {
+  if (!buffer || !audioCtx || !masterGain || bgMusicSource) return;
+
+  const source = audioCtx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  source.playbackRate.value = currentSpeed;
+  source.connect(masterGain);
+  source.start(0);
+  bgMusicSource = source;
+}
+
+function startBgMusic() {
+  try {
+    if ("audioSession" in navigator) {
+      navigator.audioSession.type = "playback";
+    }
+  } catch {
+    // Ignore unsupported audioSession environments
+  }
+
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+
+  // Must resume synchronously inside the user gesture stack on iOS WebKit
+  if (ctx.state === "suspended" || ctx.state === "interrupted") {
+    ctx.resume().catch((error) => {
+      console.log("Audio playback was blocked:", error);
+    });
+  }
+
+  if (bgMusicBuffer) {
+    startBgMusicSource(bgMusicBuffer);
+  } else {
+    // Schedule a 1-sample silent buffer synchronously to lock in iOS WebKit unlock
+    // while the music track finishes fetching/decoding
+    const unlock = ctx.createBufferSource();
+    unlock.buffer = ctx.createBuffer(1, 1, 22050);
+    unlock.connect(ctx.destination);
+    unlock.start(0);
+
+    if (!bgMusicBufferPromise) {
+      bgMusicBufferPromise = loadAudioBuffer(BG_MUSIC_URLS);
+    }
+    bgMusicBufferPromise.then((buffer) => {
+      bgMusicBuffer = buffer;
+      if (isMemeActive) {
+        startBgMusicSource(buffer);
+      }
+    });
+  }
+}
+
+function resumeAudioIfNeeded() {
+  if (
+    isMemeActive &&
+    audioCtx &&
+    (audioCtx.state === "suspended" || audioCtx.state === "interrupted")
+  ) {
+    audioCtx.resume().catch(() => {});
+  }
+}
+
+// Pre-fetch and pre-decode background music immediately on page load
+if (AudioCtx) {
+  bgMusicBufferPromise = loadAudioBuffer(BG_MUSIC_URLS).then((buffer) => {
+    bgMusicBuffer = buffer;
+    return buffer;
+  });
+}
 
 if (volumeSlider && volumeWrapper) {
-  if (!canControlVolume) {
-    volumeWrapper.hidden = true;
-    volumeWrapper.style.display = "none";
-  } else {
-    volumeSlider.value = currentVolume;
-    // Paint the initial background fill
+  volumeSlider.value = currentVolume;
+  // Paint the initial background fill
+  volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
+  if (volumeLabel) {
+    volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
+  }
+
+  volumeSlider.addEventListener("input", (e) => {
+    currentVolume = clampVolume(e.target.value);
+
+    // Update the audio gain smoothly
+    if (masterGain && audioCtx) {
+      masterGain.gain.setTargetAtTime(
+        currentVolume,
+        audioCtx.currentTime,
+        0.015,
+      );
+    }
+
+    // Update the visual gauge fill and label
     volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
     if (volumeLabel) {
       volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
     }
 
-    volumeSlider.addEventListener("input", (e) => {
-      currentVolume = clampVolume(e.target.value);
-
-      // Update the audio
-      if (bgMusic) bgMusic.volume = currentVolume;
-
-      // Update the visual gauge fill and label
-      volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
-      if (volumeLabel) {
-        volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
-      }
-
-      // Save preference
-      safeSetStorage("nyanVolume", currentVolume.toString());
-    });
-  }
+    // Save preference
+    safeSetStorage("nyanVolume", currentVolume.toString());
+  });
 }
 
-// Load saved speed or default to 1.0x
-let currentSpeed = clampSpeed(safeGetStorage("nyanSpeed"));
+if (volumeSlider && volumeWrapper) {
+  volumeSlider.value = currentVolume;
+  // Paint the initial background fill
+  volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
+  if (volumeLabel) {
+    volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
+  }
 
-if (bgMusic) {
-  bgMusic.preservesPitch = false;
-  bgMusic.mozPreservesPitch = false;
-  bgMusic.webkitPreservesPitch = false;
+  volumeSlider.addEventListener("input", (e) => {
+    currentVolume = clampVolume(e.target.value);
+
+    // Update the audio gain smoothly
+    if (masterGain && audioCtx) {
+      masterGain.gain.setTargetAtTime(currentVolume, audioCtx.currentTime, 0.015);
+    }
+
+    // Update the visual gauge fill and label
+    volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
+    if (volumeLabel) {
+      volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
+    }
+
+    // Save preference
+    safeSetStorage("nyanVolume", currentVolume.toString());
+  });
 }
 
 function applyAnimationSpeed() {
@@ -159,11 +277,12 @@ function applyAnimationSpeed() {
 }
 
 function applySpeed() {
-  if (bgMusic) {
-    bgMusic.defaultPlaybackRate = currentSpeed;
-    if (bgMusic.playbackRate !== currentSpeed) {
-      bgMusic.playbackRate = currentSpeed;
-    }
+  if (bgMusicSource && audioCtx) {
+    bgMusicSource.playbackRate.setTargetAtTime(
+      currentSpeed,
+      audioCtx.currentTime,
+      0.015,
+    );
   }
 
   applyAnimationSpeed();
@@ -499,10 +618,23 @@ function flushProgress() {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
     flushProgress();
+  } else {
+    resumeAudioIfNeeded();
   }
 });
 
-window.addEventListener("pagehide", flushProgress);
+window.addEventListener("pagehide", () => {
+  flushProgress();
+  if (audioCtx && audioCtx.state === "running") {
+    audioCtx.suspend().catch(() => {});
+  }
+});
+
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) {
+    resumeAudioIfNeeded();
+  }
+});
 
 function updateCounter() {
   const now = performance.now();
@@ -605,12 +737,8 @@ window.addEventListener("resize", syncRainbowSlices);
 
 sticker.addEventListener("click", () => {
   if (!isMemeActive) {
-    bgMusic.volume = currentVolume;
-    bgMusic.defaultPlaybackRate = currentSpeed;
-    bgMusic.playbackRate = currentSpeed;
-    bgMusic.play().catch((error) => {
-      console.log("Audio playback was blocked:", error);
-    });
+    isMemeActive = true;
+    startBgMusic();
 
     rainbowTrail.classList.add("active");
     starContainer.classList.add("active");
@@ -630,8 +758,9 @@ sticker.addEventListener("click", () => {
 
     syncRainbowSlices();
     applyAnimationSpeed();
-    isMemeActive = true;
   } else {
+    resumeAudioIfNeeded();
+
     if (
       sticker.classList.contains("extra-seesaw") ||
       sticker.classList.contains("spin") ||
