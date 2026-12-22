@@ -1,9 +1,14 @@
-const formatTime = (num) =>
-  parseFloat(num).toLocaleString("en-US", {
+const formatTime = (num) => {
+  const parsed = parseFloat(num);
+  return (Number.isFinite(parsed) ? parsed : 0).toLocaleString("en-US", {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   });
-const formatCount = (num) => parseInt(num).toLocaleString("en-US");
+};
+const formatCount = (num) => {
+  const parsed = parseInt(num, 10);
+  return (Number.isFinite(parsed) ? parsed : 0).toLocaleString("en-US");
+};
 
 const sticker = document.getElementById("sticker");
 const stickerBobWrapper = document.getElementById("sticker-bob-wrapper");
@@ -28,6 +33,8 @@ const globalSpinsEl = document.getElementById("global-spins-display");
 
 const volumeWrapper = document.getElementById("volume-wrapper");
 const volumeSlider = document.getElementById("volume-slider");
+const sideMenu = document.getElementById("side-menu");
+const menuOverlay = document.getElementById("menu-overlay");
 
 function safeGetStorage(key) {
   try {
@@ -489,14 +496,14 @@ sticker.addEventListener("click", () => {
 
       // Increase spins and save
       spins++;
-      if (userSpinsEl) userSpinsEl.innerText = spins;
+      if (userSpinsEl) userSpinsEl.innerText = formatCount(spins);
       safeSetStorage("nyanSpins", spins.toString());
     } else {
       animationClass = "extra-seesaw";
 
       // Increase wiggles and save
       wiggles++;
-      if (userWigglesEl) userWigglesEl.innerText = wiggles;
+      if (userWigglesEl) userWigglesEl.innerText = formatCount(wiggles);
       safeSetStorage("nyanWiggles", wiggles.toString());
     }
 
@@ -510,21 +517,22 @@ sticker.addEventListener("click", () => {
 });
 
 async function toggleMenu() {
-  const menu = document.getElementById("side-menu");
-  const overlay = document.getElementById("menu-overlay");
-  const isOpen = menu.classList.contains("open");
+  if (!sideMenu || !menuOverlay) return;
+  const isOpen = sideMenu.classList.contains("open");
 
   if (isOpen) {
-    menu.classList.remove("open");
-    overlay.classList.remove("visible");
+    sideMenu.classList.remove("open");
+    sideMenu.inert = true;
+    menuOverlay.classList.remove("visible");
 
     if (menuSyncInterval) {
       clearInterval(menuSyncInterval);
       menuSyncInterval = null;
     }
   } else {
-    menu.classList.add("open");
-    overlay.classList.add("visible");
+    sideMenu.inert = false;
+    sideMenu.classList.add("open");
+    menuOverlay.classList.add("visible");
 
     if (menuSyncInterval) clearInterval(menuSyncInterval);
     menuSyncInterval = setInterval(() => {
@@ -540,8 +548,14 @@ async function toggleMenu() {
       await updateGlobalStats(highScore, elapsed);
     }
 
-    if (menu.classList.contains("open") && !isSwitchingUsername) {
+    if (sideMenu.classList.contains("open") && !isSwitchingUsername) {
       fetchGlobalStats();
     }
   }
 }
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && sideMenu && sideMenu.classList.contains("open")) {
+    toggleMenu();
+  }
+});

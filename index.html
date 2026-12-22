@@ -29,7 +29,12 @@
     <div id="meme-container">
       <div id="sticker-bob-wrapper">
         <div id="rainbow-trail"></div>
-        <img id="sticker" src="assets/images/sticker.webp" draggable="false" />
+        <img
+          id="sticker"
+          src="assets/images/sticker.webp"
+          alt="Kovu"
+          draggable="false"
+        />
       </div>
     </div>
 
@@ -41,13 +46,18 @@
       seconds!
     </div>
 
-    <button id="menu-btn" class="game-btn" onclick="toggleMenu()">
+    <button
+      id="menu-btn"
+      class="game-btn"
+      aria-label="Open menu"
+      onclick="toggleMenu()"
+    >
       <i class="fa-solid fa-bars"></i>
     </button>
 
     <button id="version-btn" class="game-btn">26.3</button>
 
-    <div id="side-menu">
+    <div id="side-menu" inert>
       <button
         id="menu-close-btn"
         class="game-btn menu-item"
@@ -60,6 +70,7 @@
         <input
           type="range"
           id="volume-slider"
+          aria-label="Volume"
           min="0"
           max="1"
           step="0.01"
@@ -73,6 +84,7 @@
         type="text"
         id="username-input"
         class="game-btn menu-item"
+        aria-label="Username"
         placeholder="Username"
         maxlength="20"
       />
@@ -81,10 +93,8 @@
         <span id="user-total-score-display">0.0</span>
       </button>
       <button class="game-btn menu-item" disabled>
-        Wiggles: <span id="user-wiggles-display">0</span> &bull; Spins:<span
-          id="user-spins-display"
-          >0</span
-        >
+        Wiggles: <span id="user-wiggles-display">0</span> &bull; Spins:
+        <span id="user-spins-display">0</span>
       </button>
       <button class="game-btn menu-item menu-label" disabled>
         Global Statistics
@@ -104,6 +114,7 @@
       <a
         href="https://bsky.app/profile/yuriclown.bsky.social"
         target="_blank"
+        rel="noopener noreferrer"
         class="game-btn menu-item"
       >
         Image by Spitzy
@@ -112,6 +123,7 @@
       <a
         href="https://www.youtube.com/watch?v=1Gw1nTsE7Gg"
         target="_blank"
+        rel="noopener noreferrer"
         class="game-btn menu-item"
       >
         Audio by Surya Hearts

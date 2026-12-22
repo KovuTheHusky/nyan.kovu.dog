@@ -1,9 +1,14 @@
-const formatTime = (num) =>
-  parseFloat(num).toLocaleString("en-US", {
+const formatTime = (num) => {
+  const parsed = parseFloat(num);
+  return (Number.isFinite(parsed) ? parsed : 0).toLocaleString("en-US", {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   });
-const formatCount = (num) => parseInt(num).toLocaleString("en-US");
+};
+const formatCount = (num) => {
+  const parsed = parseInt(num, 10);
+  return (Number.isFinite(parsed) ? parsed : 0).toLocaleString("en-US");
+};
 
 const API_URL = "https://api.kovu.dog/nyan.php?dump";
 const leaderboardContent = document.getElementById("leaderboard-content");

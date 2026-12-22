@@ -368,6 +368,7 @@ a.game-btn {
   padding: 30px;
   box-sizing: border-box;
   overflow-y: auto;
+  touch-action: pan-y;
 }
 
 #side-menu.open {
@@ -457,6 +458,7 @@ a.game-btn {
   display: flex;
   align-items: center;
   justify-content: center;
+  touch-action: pan-x;
 
   /* The dynamic fill background! */
   background: linear-gradient(90deg, #2196f3 var(--vol-fill, 50%), #333 var(--vol-fill, 50%));
@@ -481,4 +483,5 @@ a.game-btn {
   /* Makes the ugly native slider completely invisible */
   cursor: pointer;
   z-index: 1;
+  touch-action: pan-x;
 }

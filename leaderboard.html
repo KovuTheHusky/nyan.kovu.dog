@@ -31,6 +31,7 @@
         width: 95%;
         max-height: 80vh;
         overflow-y: auto;
+        touch-action: pan-y;
         text-transform: uppercase;
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
         -webkit-font-smoothing: none;
@@ -168,7 +169,11 @@
     </style>
   </head>
   <body oncontextmenu="return false;">
-    <a href="/" id="back-nav-btn" class="game-btn"
+    <a
+      href="index.html"
+      id="back-nav-btn"
+      class="game-btn"
+      aria-label="Back to Nyan"
       ><i class="fa-solid fa-arrow-left"></i
     ></a>
 
