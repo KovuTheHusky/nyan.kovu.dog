@@ -231,33 +231,6 @@ if (volumeSlider && volumeWrapper) {
   });
 }
 
-if (volumeSlider && volumeWrapper) {
-  volumeSlider.value = currentVolume;
-  // Paint the initial background fill
-  volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
-  if (volumeLabel) {
-    volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
-  }
-
-  volumeSlider.addEventListener("input", (e) => {
-    currentVolume = clampVolume(e.target.value);
-
-    // Update the audio gain smoothly
-    if (masterGain && audioCtx) {
-      masterGain.gain.setTargetAtTime(currentVolume, audioCtx.currentTime, 0.015);
-    }
-
-    // Update the visual gauge fill and label
-    volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
-    if (volumeLabel) {
-      volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
-    }
-
-    // Save preference
-    safeSetStorage("nyanVolume", currentVolume.toString());
-  });
-}
-
 function applyAnimationSpeed() {
   if (window.starfield) {
     window.starfield.setSpeed(currentSpeed);
@@ -738,7 +711,11 @@ window.addEventListener("resize", syncRainbowSlices);
 sticker.addEventListener("click", () => {
   if (!isMemeActive) {
     isMemeActive = true;
-    startBgMusic();
+    try {
+      startBgMusic();
+    } catch (error) {
+      console.error("Failed to start audio:", error);
+    }
 
     rainbowTrail.classList.add("active");
     starContainer.classList.add("active");
