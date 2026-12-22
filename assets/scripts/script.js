@@ -99,8 +99,9 @@ const AudioCtx = window.AudioContext || window.webkitAudioContext;
 let audioCtx = null;
 let masterGain = null;
 let bgMusicBuffer = null;
-let bgMusicBufferPromise = null;
 let bgMusicSource = null;
+let preloadedAudioData = null;
+let preloadPromise = null;
 
 function ensureAudioContext() {
   if (!audioCtx && AudioCtx) {
@@ -112,20 +113,48 @@ function ensureAudioContext() {
   return audioCtx;
 }
 
-async function loadAudioBuffer(urls) {
-  const ctx = ensureAudioContext();
-  if (!ctx) return null;
+async function fetchRawAudio(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return await response.arrayBuffer();
+}
 
-  for (const url of urls) {
+// Pre-fetch primary audio bytes on page load without creating AudioContext early
+if (AudioCtx) {
+  preloadPromise = fetchRawAudio(BG_MUSIC_URLS[0])
+    .then((data) => {
+      preloadedAudioData = data;
+      return data;
+    })
+    .catch((error) => {
+      console.warn(`Failed to preload ${BG_MUSIC_URLS[0]}:`, error);
+      return null;
+    });
+}
+
+async function decodeBgMusic(ctx) {
+  if (bgMusicBuffer) return bgMusicBuffer;
+
+  const primaryData = preloadedAudioData || (await preloadPromise);
+  if (primaryData) {
     try {
-      const response = await fetch(url);
-      if (!response.ok) continue;
-      const arrayBuffer = await response.arrayBuffer();
-      return await ctx.decodeAudioData(arrayBuffer);
+      bgMusicBuffer = await ctx.decodeAudioData(primaryData.slice(0));
+      return bgMusicBuffer;
     } catch (error) {
-      console.warn(`Failed to decode ${url}:`, error);
+      console.warn(`Failed to decode ${BG_MUSIC_URLS[0]}:`, error);
     }
   }
+
+  for (let i = 1; i < BG_MUSIC_URLS.length; i++) {
+    try {
+      const data = await fetchRawAudio(BG_MUSIC_URLS[i]);
+      bgMusicBuffer = await ctx.decodeAudioData(data);
+      return bgMusicBuffer;
+    } catch (error) {
+      console.warn(`Failed to decode ${BG_MUSIC_URLS[i]}:`, error);
+    }
+  }
+
   return null;
 }
 
@@ -150,36 +179,28 @@ function startBgMusic() {
     // Ignore unsupported audioSession environments
   }
 
+  // Create AudioContext synchronously inside the user tap so iOS unlocks it
   const ctx = ensureAudioContext();
   if (!ctx) return;
 
-  // Must resume synchronously inside the user gesture stack on iOS WebKit
-  if (ctx.state === "suspended" || ctx.state === "interrupted") {
-    ctx.resume().catch((error) => {
-      console.log("Audio playback was blocked:", error);
-    });
-  }
+  const resumePromise =
+    ctx.state === "suspended" || ctx.state === "interrupted"
+      ? ctx.resume().catch((error) => {
+          console.log("Audio playback was blocked:", error);
+        })
+      : Promise.resolve();
 
-  if (bgMusicBuffer) {
-    startBgMusicSource(bgMusicBuffer);
-  } else {
-    // Schedule a 1-sample silent buffer synchronously to lock in iOS WebKit unlock
-    // while the music track finishes fetching/decoding
-    const unlock = ctx.createBufferSource();
-    unlock.buffer = ctx.createBuffer(1, 1, 22050);
-    unlock.connect(ctx.destination);
-    unlock.start(0);
+  // Schedule a 1-sample silent buffer synchronously to lock in iOS WebKit unlock
+  const unlock = ctx.createBufferSource();
+  unlock.buffer = ctx.createBuffer(1, 1, 22050);
+  unlock.connect(ctx.destination);
+  unlock.start(0);
 
-    if (!bgMusicBufferPromise) {
-      bgMusicBufferPromise = loadAudioBuffer(BG_MUSIC_URLS);
+  Promise.all([resumePromise, decodeBgMusic(ctx)]).then(([, buffer]) => {
+    if (isMemeActive && buffer) {
+      startBgMusicSource(buffer);
     }
-    bgMusicBufferPromise.then((buffer) => {
-      bgMusicBuffer = buffer;
-      if (isMemeActive) {
-        startBgMusicSource(buffer);
-      }
-    });
-  }
+  });
 }
 
 function resumeAudioIfNeeded() {
@@ -190,14 +211,6 @@ function resumeAudioIfNeeded() {
   ) {
     audioCtx.resume().catch(() => {});
   }
-}
-
-// Pre-fetch and pre-decode background music immediately on page load
-if (AudioCtx) {
-  bgMusicBufferPromise = loadAudioBuffer(BG_MUSIC_URLS).then((buffer) => {
-    bgMusicBuffer = buffer;
-    return buffer;
-  });
 }
 
 if (volumeSlider && volumeWrapper) {
@@ -243,8 +256,12 @@ function applyAnimationSpeed() {
   ];
   for (const el of animatedTargets) {
     if (!el || typeof el.getAnimations !== "function") continue;
-    for (const anim of el.getAnimations()) {
-      anim.playbackRate = currentSpeed;
+    try {
+      for (const anim of el.getAnimations()) {
+        anim.playbackRate = currentSpeed;
+      }
+    } catch {
+      // Ignore WebKit InvalidStateError on unresolved animations
     }
   }
 }
@@ -691,11 +708,15 @@ function syncRainbowSlices() {
     // Lock newly appended slices to the exact timeline of existing slices
     for (const slice of newSlices) {
       if (typeof slice.getAnimations !== "function") continue;
-      for (const anim of slice.getAnimations()) {
-        anim.playbackRate = currentSpeed;
-        if (refTime !== null) {
-          anim.currentTime = refTime;
+      try {
+        for (const anim of slice.getAnimations()) {
+          anim.playbackRate = currentSpeed;
+          if (refTime !== null && current > 0) {
+            anim.currentTime = refTime;
+          }
         }
+      } catch {
+        // Ignore WebKit InvalidStateError on unresolved animations
       }
     }
   } else if (current > needed) {

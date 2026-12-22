@@ -91,6 +91,7 @@ body.theme-disco {
   flex-direction: row-reverse;
   align-items: center;
   z-index: 1;
+  pointer-events: none;
   opacity: 0;
   transition: opacity 0.3s ease-in;
 }
@@ -158,18 +159,22 @@ body.theme-disco {
   height: 100%;
   cursor: pointer;
   -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   z-index: 10;
   position: relative;
   transition: scale 0.2s ease-in-out;
   will-change: transform;
 }
 
-#sticker:hover {
-  scale: 1.1;
-}
+@media (hover: hover) and (pointer: fine) {
+  #sticker:hover {
+    scale: 1.1;
+  }
 
-#sticker.playing:hover {
-  scale: 1;
+  #sticker.playing:hover {
+    scale: 1;
+  }
 }
 
 #sticker.playing {
@@ -350,8 +355,10 @@ a.game-btn {
   line-height: normal;
 }
 
-.game-btn:hover {
-  transform: scale(1.1);
+@media (hover: hover) and (pointer: fine) {
+  .game-btn:hover {
+    transform: scale(1.1);
+  }
 }
 
 .game-btn:active {
