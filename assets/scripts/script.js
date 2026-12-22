@@ -543,6 +543,7 @@ function updateCounter() {
 const SLICE_WIDTH = 25;
 const TAPER_COUNT = 5;
 const UNDULATE_PERIOD = 0.8;
+const SLICE_PHASE_STEPS = 16; // 0.8s / 0.05s
 
 function syncRainbowSlices() {
   if (!rainbowTrail) return;
@@ -554,12 +555,20 @@ function syncRainbowSlices() {
   const current = rainbowTrail.childElementCount;
 
   if (current < needed) {
+    const refSlice = rainbowTrail.firstElementChild;
+    const refAnim =
+      refSlice && typeof refSlice.getAnimations === "function"
+        ? refSlice.getAnimations()[0]
+        : null;
+    const refTime = refAnim ? refAnim.currentTime : null;
+
     const fragment = document.createDocumentFragment();
+    const newSlices = [];
     for (let i = current; i < needed; i++) {
       const slice = document.createElement("div");
       slice.className = "rainbow-slice";
 
-      const delay = ((i * 0.05) % UNDULATE_PERIOD) - UNDULATE_PERIOD;
+      const delay = (i % SLICE_PHASE_STEPS) * 0.05 - UNDULATE_PERIOD;
       slice.style.animationDelay = `${delay.toFixed(2)}s`;
 
       if (i < TAPER_COUNT) {
@@ -569,10 +578,21 @@ function syncRainbowSlices() {
         slice.style.height = "100%";
       }
 
+      newSlices.push(slice);
       fragment.appendChild(slice);
     }
     rainbowTrail.appendChild(fragment);
-    if (currentSpeed !== 1) applyAnimationSpeed();
+
+    // Lock newly appended slices to the exact timeline of existing slices
+    for (const slice of newSlices) {
+      if (typeof slice.getAnimations !== "function") continue;
+      for (const anim of slice.getAnimations()) {
+        anim.playbackRate = currentSpeed;
+        if (refTime !== null) {
+          anim.currentTime = refTime;
+        }
+      }
+    }
   } else if (current > needed) {
     for (let i = current; i > needed; i--) {
       rainbowTrail.lastElementChild.remove();
