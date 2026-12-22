@@ -356,6 +356,7 @@ a.game-btn {
   top: 0;
   left: 0;
   width: 450px;
+  max-width: 100vw;
   height: 100%;
   background-color: #1a1a1a;
   z-index: 200;
@@ -366,7 +367,7 @@ a.game-btn {
   flex-direction: column;
   padding: 30px;
   box-sizing: border-box;
-  overflow-y: scroll;
+  overflow-y: auto;
 }
 
 #side-menu.open {
@@ -405,7 +406,7 @@ a.game-btn {
   width: auto !important;
 }
 
-#menu-close-btn.active {
+#menu-close-btn:active {
   background-color: #c62828;
   border: 2px solid #fff;
 }
@@ -431,6 +432,17 @@ a.game-btn {
   cursor: text;
   background-color: #fff;
   color: #000;
+}
+
+#username-input:hover,
+#username-input:active,
+.volume-wrapper:hover,
+.volume-wrapper:active {
+  transform: none;
+}
+
+#username-input:active {
+  background-color: #fff;
 }
 
 #username-input::placeholder {
