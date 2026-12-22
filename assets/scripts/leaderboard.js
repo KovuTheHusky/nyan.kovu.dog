@@ -25,18 +25,81 @@ let allUsers = [];
 let currentSort = "total_time"; // Defaults to total time
 let lastServerTime = 0;
 let hasLoadedOnce = false;
+let isFetching = false;
+let pollInterval = null;
+const rowPool = [];
+
+function createLeaderboardRow() {
+  const row = document.createElement("div");
+  row.className = "lb-row";
+
+  const rankEl = document.createElement("div");
+  rankEl.className = "lb-rank";
+
+  const nameEl = document.createElement("div");
+  nameEl.className = "lb-name";
+  const nameText = document.createTextNode("");
+  nameEl.appendChild(nameText);
+
+  const onlineDot = document.createElement("span");
+  onlineDot.className = "online-dot";
+  onlineDot.title = "Online Now";
+
+  const totalEl = document.createElement("div");
+  totalEl.className = "lb-total";
+
+  const bestEl = document.createElement("div");
+  bestEl.className = "lb-best";
+
+  const wigglesEl = document.createElement("div");
+  wigglesEl.className = "lb-wiggles";
+
+  const spinsEl = document.createElement("div");
+  spinsEl.className = "lb-spins";
+
+  row.append(rankEl, nameEl, totalEl, bestEl, wigglesEl, spinsEl);
+
+  return {
+    row,
+    rankEl,
+    nameEl,
+    nameText,
+    onlineDot,
+    totalEl,
+    bestEl,
+    wigglesEl,
+    spinsEl,
+    rank: null,
+    username: null,
+    isOnline: false,
+    total: null,
+    best: null,
+    wiggles: null,
+    spins: null,
+  };
+}
 
 // 1. Render the Leaderboard
 function renderLeaderboard() {
-  // NEW: Save the user's exact scroll position before we wipe the table
-  const wrapper = document.getElementById("leaderboard-wrapper");
-  const previousScroll = wrapper.scrollTop;
-
-  leaderboardContent.innerHTML = "";
+  // Update UI headers
+  sortBestBtn.classList.toggle("active-sort", currentSort === "best_time");
+  sortTotalBtn.classList.toggle(
+    "active-sort",
+    currentSort !== "best_time" &&
+      currentSort !== "wiggles" &&
+      currentSort !== "spins",
+  );
+  sortWigglesBtn.classList.toggle("active-sort", currentSort === "wiggles");
+  sortSpinsBtn.classList.toggle("active-sort", currentSort === "spins");
 
   if (allUsers.length === 0) {
-    leaderboardContent.innerHTML =
-      "<div style='text-align: center; padding: 40px;'>No scores yet!</div>";
+    rowPool.length = 0;
+    leaderboardContent.textContent = "";
+    const emptyEl = document.createElement("div");
+    emptyEl.style.textAlign = "center";
+    emptyEl.style.padding = "40px";
+    emptyEl.textContent = "No scores yet!";
+    leaderboardContent.appendChild(emptyEl);
     return;
   }
 
@@ -45,21 +108,30 @@ function renderLeaderboard() {
     (a, b) => (Number(b[currentSort]) || 0) - (Number(a[currentSort]) || 0),
   );
 
-  // Update UI headers
-  sortBestBtn.classList.remove("active-sort");
-  sortTotalBtn.classList.remove("active-sort");
-  sortWigglesBtn.classList.remove("active-sort");
-  sortSpinsBtn.classList.remove("active-sort");
+  // Clear initial loading/error/empty placeholder before inserting rows
+  if (rowPool.length === 0) {
+    leaderboardContent.textContent = "";
+  }
 
-  if (currentSort === "best_time") sortBestBtn.classList.add("active-sort");
-  else if (currentSort === "wiggles")
-    sortWigglesBtn.classList.add("active-sort");
-  else if (currentSort === "spins") sortSpinsBtn.classList.add("active-sort");
-  else sortTotalBtn.classList.add("active-sort");
+  // Remove excess rows if user count shrank
+  while (rowPool.length > allUsers.length) {
+    rowPool.pop().row.remove();
+  }
 
-  // Build the rows
-  const fragment = document.createDocumentFragment();
+  // Create any newly needed rows in a single batch
+  let fragment = null;
+  if (allUsers.length > rowPool.length) {
+    fragment = document.createDocumentFragment();
+    while (rowPool.length < allUsers.length) {
+      const entry = createLeaderboardRow();
+      rowPool.push(entry);
+      fragment.appendChild(entry.row);
+    }
+  }
+
+  // Update rows in place so unchanged cells and animations stay intact
   allUsers.forEach((user, index) => {
+    const entry = rowPool[index];
     const username = String(user.username ?? "");
 
     let rankStr = `${index + 1}`;
@@ -67,56 +139,66 @@ function renderLeaderboard() {
     if (index === 1) rankStr = "🥈";
     if (index === 2) rankStr = "🥉";
 
-    // Calculate online status (within the last 60 seconds)
     const lastSeen = Number(user.last_seen) || 0;
     const isOnline =
       lastServerTime > 0 && lastSeen > 0 && lastServerTime - lastSeen <= 60;
 
-    const row = document.createElement("div");
-    row.className = "lb-row";
+    const totalStr = formatTime(user.total_time);
+    const bestStr = formatTime(user.best_time);
+    const wigglesStr = formatCount(user.wiggles || 0);
+    const spinsStr = formatCount(user.spins || 0);
 
-    const rankEl = document.createElement("div");
-    rankEl.className = "lb-rank";
-    rankEl.textContent = rankStr;
-
-    const nameEl = document.createElement("div");
-    nameEl.className = "lb-name";
-    nameEl.title = username;
-    nameEl.textContent = username;
-    if (isOnline) {
-      const onlineDot = document.createElement("span");
-      onlineDot.className = "online-dot";
-      onlineDot.title = "Online Now";
-      nameEl.appendChild(onlineDot);
+    if (entry.rank !== rankStr) {
+      entry.rank = rankStr;
+      entry.rankEl.textContent = rankStr;
     }
 
-    const totalEl = document.createElement("div");
-    totalEl.className = "lb-total";
-    totalEl.textContent = formatTime(user.total_time);
+    if (entry.username !== username) {
+      entry.username = username;
+      entry.nameText.nodeValue = username;
+      entry.nameEl.title = username;
+    }
 
-    const bestEl = document.createElement("div");
-    bestEl.className = "lb-best";
-    bestEl.textContent = formatTime(user.best_time);
+    if (entry.isOnline !== isOnline) {
+      entry.isOnline = isOnline;
+      if (isOnline) {
+        entry.nameEl.appendChild(entry.onlineDot);
+      } else {
+        entry.onlineDot.remove();
+      }
+    }
 
-    const wigglesEl = document.createElement("div");
-    wigglesEl.className = "lb-wiggles";
-    wigglesEl.textContent = formatCount(user.wiggles || 0);
+    if (entry.total !== totalStr) {
+      entry.total = totalStr;
+      entry.totalEl.textContent = totalStr;
+    }
 
-    const spinsEl = document.createElement("div");
-    spinsEl.className = "lb-spins";
-    spinsEl.textContent = formatCount(user.spins || 0);
+    if (entry.best !== bestStr) {
+      entry.best = bestStr;
+      entry.bestEl.textContent = bestStr;
+    }
 
-    row.append(rankEl, nameEl, totalEl, bestEl, wigglesEl, spinsEl);
-    fragment.appendChild(row);
+    if (entry.wiggles !== wigglesStr) {
+      entry.wiggles = wigglesStr;
+      entry.wigglesEl.textContent = wigglesStr;
+    }
+
+    if (entry.spins !== spinsStr) {
+      entry.spins = spinsStr;
+      entry.spinsEl.textContent = spinsStr;
+    }
   });
 
-  leaderboardContent.appendChild(fragment);
-
-  wrapper.scrollTop = previousScroll;
+  if (fragment) {
+    leaderboardContent.appendChild(fragment);
+  }
 }
 
-// 3. Fetch Data from API
+// 2. Fetch Data from API
 async function fetchLeaderboard() {
+  if (isFetching || (document.hidden && hasLoadedOnce)) return;
+  isFetching = true;
+
   try {
     const response = await fetch(API_URL);
     if (!response.ok) throw new Error("Network response was not ok");
@@ -130,6 +212,7 @@ async function fetchLeaderboard() {
   } catch (error) {
     console.error("Failed to load leaderboard:", error);
     if (!hasLoadedOnce) {
+      rowPool.length = 0;
       leaderboardContent.textContent = "";
       const errorEl = document.createElement("div");
       errorEl.style.textAlign = "center";
@@ -138,10 +221,34 @@ async function fetchLeaderboard() {
       errorEl.textContent = "Failed to load leaderboard. Retrying...";
       leaderboardContent.appendChild(errorEl);
     }
+  } finally {
+    isFetching = false;
   }
 }
 
-// 4. Event Listeners for Sorting
+function startPolling() {
+  if (pollInterval === null) {
+    pollInterval = setInterval(fetchLeaderboard, 5000);
+  }
+}
+
+function stopPolling() {
+  if (pollInterval !== null) {
+    clearInterval(pollInterval);
+    pollInterval = null;
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    stopPolling();
+  } else {
+    fetchLeaderboard();
+    startPolling();
+  }
+});
+
+// 3. Event Listeners for Sorting
 sortBestBtn.addEventListener("click", () => {
   if (currentSort !== "best_time") {
     currentSort = "best_time";
@@ -170,8 +277,8 @@ sortSpinsBtn.addEventListener("click", () => {
   }
 });
 
-// Kick off the initial fetch immediately
+// Kick off the initial fetch immediately and poll while visible
 fetchLeaderboard();
-
-// NEW: Silently fetch and redraw the leaderboard every 5 seconds
-setInterval(fetchLeaderboard, 5000);
+if (!document.hidden) {
+  startPolling();
+}
