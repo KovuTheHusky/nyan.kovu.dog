@@ -170,9 +170,17 @@
     },
   };
 
-  window.addEventListener("resize", () => {
+  function handleViewportResize() {
     if (shouldRun()) resize();
+  }
+
+  window.addEventListener("resize", handleViewportResize);
+  window.addEventListener("orientationchange", () => {
+    setTimeout(handleViewportResize, 100);
   });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", handleViewportResize);
+  }
 
   document.addEventListener("visibilitychange", syncAnimationState);
 

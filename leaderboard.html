@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" style="height: 100%">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <link
       rel="icon"
@@ -114,8 +114,9 @@
 
       /* NEW: Top-left navigation button */
       #back-nav-btn {
-        top: 30px;
-        left: 30px;
+        position: fixed;
+        top: calc(30px + env(safe-area-inset-top));
+        left: calc(30px + env(safe-area-inset-left));
         background-color: #f44336; /* Keeps the red cancel/back color */
       }
       #back-nav-btn:active {

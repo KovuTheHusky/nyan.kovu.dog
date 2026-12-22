@@ -705,8 +705,19 @@ function syncRainbowSlices() {
   }
 }
 
+function handleViewportChange() {
+  window.scrollTo(0, 0);
+  syncRainbowSlices();
+}
+
 syncRainbowSlices();
 window.addEventListener("resize", syncRainbowSlices);
+window.addEventListener("orientationchange", () => {
+  setTimeout(handleViewportChange, 100);
+});
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", handleViewportChange);
+}
 
 sticker.addEventListener("click", () => {
   if (!isMemeActive) {
