@@ -20,12 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: oven-sh/setup-bun@v1
-        with:
-          bun-version: latest
-
-      - run: bun install
-
       - uses: actions/configure-pages@v4
 
       - uses: actions/upload-pages-artifact@v3
