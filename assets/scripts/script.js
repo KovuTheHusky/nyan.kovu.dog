@@ -67,6 +67,7 @@ let nyanStartTime = 0;
 let lastSaveTime = 0;
 let lastApiSyncElapsed = 0;
 let lastApiSyncTime = 0;
+let syncInFlightPromise = null;
 
 let menuSyncInterval = null;
 
@@ -135,31 +136,45 @@ async function fetchGlobalStats() {
   }
 }
 
-async function updateGlobalStats(currentHighScore, addedTime) {
-  const addedWiggles = wiggles - lastSyncedWiggles;
-  const addedSpins = spins - lastSyncedSpins;
+async function updateGlobalStats(currentHighScore, currentElapsed) {
+  if (syncInFlightPromise) return syncInFlightPromise;
+
+  const addedTime = Math.max(0, currentElapsed - lastApiSyncElapsed);
+  const addedWiggles = Math.max(0, wiggles - lastSyncedWiggles);
+  const addedSpins = Math.max(0, spins - lastSyncedSpins);
 
   if (addedTime <= 0 && addedWiggles <= 0 && addedSpins <= 0) return;
 
-  try {
-    await fetch(API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: username,
-        best: currentHighScore,
-        addedTime: addedTime,
-        addedWiggles: addedWiggles,
-        addedSpins: addedSpins,
-      }),
-    });
+  syncInFlightPromise = (async () => {
+    try {
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: username,
+          best: currentHighScore,
+          addedTime: addedTime,
+          addedWiggles: addedWiggles,
+          addedSpins: addedSpins,
+        }),
+      });
 
-    // Lock in the synced interaction state
-    lastSyncedWiggles += addedWiggles;
-    lastSyncedSpins += addedSpins;
-  } catch (error) {
-    console.error("Failed to update stats:", error);
-  }
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      // Lock in synced state only after the server confirms success
+      lastApiSyncElapsed += addedTime;
+      lastSyncedWiggles += addedWiggles;
+      lastSyncedSpins += addedSpins;
+    } catch (error) {
+      console.error("Failed to update stats:", error);
+    } finally {
+      syncInFlightPromise = null;
+    }
+  })();
+
+  return syncInFlightPromise;
 }
 
 function updateCounter() {
@@ -184,11 +199,8 @@ function updateCounter() {
 
     // 2. Global Server Sync (Every 5 seconds)
     if (now - lastApiSyncTime > 5000) {
-      const addedSinceLastSync = elapsed - lastApiSyncElapsed;
-      updateGlobalStats(highScore, addedSinceLastSync);
-
-      lastApiSyncElapsed = elapsed;
       lastApiSyncTime = now;
+      updateGlobalStats(highScore, elapsed);
     }
   }
 
@@ -303,7 +315,7 @@ sticker.addEventListener("click", () => {
   }
 });
 
-function toggleMenu() {
+async function toggleMenu() {
   const menu = document.getElementById("side-menu");
   const overlay = document.getElementById("menu-overlay");
   const isOpen = menu.classList.contains("open");
@@ -317,20 +329,23 @@ function toggleMenu() {
       menuSyncInterval = null;
     }
   } else {
-    if (isMemeActive) {
-      const elapsed = (performance.now() - nyanStartTime) / 1000;
-      const addedSinceLastSync = Math.max(0, elapsed - lastApiSyncElapsed);
-
-      updateGlobalStats(highScore, addedSinceLastSync);
-
-      lastApiSyncElapsed = elapsed;
-      lastApiSyncTime = performance.now();
-    }
-    fetchGlobalStats();
-
     menu.classList.add("open");
     overlay.classList.add("visible");
 
+    if (menuSyncInterval) clearInterval(menuSyncInterval);
     menuSyncInterval = setInterval(fetchGlobalStats, 5000);
+
+    if (isMemeActive) {
+      if (syncInFlightPromise) await syncInFlightPromise;
+
+      const now = performance.now();
+      const elapsed = (now - nyanStartTime) / 1000;
+      lastApiSyncTime = now;
+      await updateGlobalStats(highScore, elapsed);
+    }
+
+    if (menu.classList.contains("open")) {
+      fetchGlobalStats();
+    }
   }
 }
