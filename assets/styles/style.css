@@ -69,6 +69,14 @@ body {
   opacity: 1;
 }
 
+#rainbow-trail:not(.active) .rainbow-slice {
+  animation-play-state: paused;
+}
+
+#rainbow-trail.active .rainbow-slice {
+  will-change: transform;
+}
+
 .rainbow-slice {
   width: 25px;
   flex-shrink: 0;
@@ -80,7 +88,6 @@ body {
       #0099ff 66.4%, #0099ff 83%,
       #6633ff 83%, #6633ff 100%);
   animation: undulate 0.4s infinite alternate ease-in-out;
-  will-change: transform;
 }
 
 @keyframes undulate {

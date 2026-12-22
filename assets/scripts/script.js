@@ -407,24 +407,47 @@ function updateCounter() {
   requestAnimationFrame(updateCounter);
 }
 
-const sliceCount = 60;
-const taperCount = 5;
+const SLICE_WIDTH = 25;
+const TAPER_COUNT = 5;
+const UNDULATE_PERIOD = 0.8;
 
-for (let i = 0; i < sliceCount; i++) {
-  const slice = document.createElement("div");
-  slice.className = "rainbow-slice";
+function syncRainbowSlices() {
+  if (!rainbowTrail) return;
 
-  slice.style.animationDelay = `-${(sliceCount - i) * 0.05}s`;
+  const needed = Math.max(
+    TAPER_COUNT,
+    Math.ceil(window.innerWidth / 2 / SLICE_WIDTH) + 2,
+  );
+  const current = rainbowTrail.childElementCount;
 
-  if (i < taperCount) {
-    const heightPercentage = Math.max(5, (i / taperCount) * 100);
-    slice.style.height = `${heightPercentage}%`;
-  } else {
-    slice.style.height = "100%";
+  if (current < needed) {
+    const fragment = document.createDocumentFragment();
+    for (let i = current; i < needed; i++) {
+      const slice = document.createElement("div");
+      slice.className = "rainbow-slice";
+
+      const delay = ((i * 0.05) % UNDULATE_PERIOD) - UNDULATE_PERIOD;
+      slice.style.animationDelay = `${delay.toFixed(2)}s`;
+
+      if (i < TAPER_COUNT) {
+        const heightPercentage = Math.max(5, (i / TAPER_COUNT) * 100);
+        slice.style.height = `${heightPercentage}%`;
+      } else {
+        slice.style.height = "100%";
+      }
+
+      fragment.appendChild(slice);
+    }
+    rainbowTrail.appendChild(fragment);
+  } else if (current > needed) {
+    for (let i = current; i > needed; i--) {
+      rainbowTrail.lastElementChild.remove();
+    }
   }
-
-  rainbowTrail.appendChild(slice);
 }
+
+syncRainbowSlices();
+window.addEventListener("resize", syncRainbowSlices);
 
 sticker.addEventListener("click", () => {
   if (!isMemeActive) {
