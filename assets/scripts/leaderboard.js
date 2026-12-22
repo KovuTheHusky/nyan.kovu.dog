@@ -1,13 +1,16 @@
+const timeFormatter = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const countFormatter = new Intl.NumberFormat("en-US");
+
 const formatTime = (num) => {
   const parsed = parseFloat(num);
-  return (Number.isFinite(parsed) ? parsed : 0).toLocaleString("en-US", {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
+  return timeFormatter.format(Number.isFinite(parsed) ? parsed : 0);
 };
 const formatCount = (num) => {
   const parsed = parseInt(num, 10);
-  return (Number.isFinite(parsed) ? parsed : 0).toLocaleString("en-US");
+  return countFormatter.format(Number.isFinite(parsed) ? parsed : 0);
 };
 
 const API_URL = "https://api.kovu.dog/nyan.php?dump";

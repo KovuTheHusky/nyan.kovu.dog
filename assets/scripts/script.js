@@ -1,13 +1,16 @@
+const timeFormatter = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const countFormatter = new Intl.NumberFormat("en-US");
+
 const formatTime = (num) => {
   const parsed = parseFloat(num);
-  return (Number.isFinite(parsed) ? parsed : 0).toLocaleString("en-US", {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
+  return timeFormatter.format(Number.isFinite(parsed) ? parsed : 0);
 };
 const formatCount = (num) => {
   const parsed = parseInt(num, 10);
-  return (Number.isFinite(parsed) ? parsed : 0).toLocaleString("en-US");
+  return countFormatter.format(Number.isFinite(parsed) ? parsed : 0);
 };
 
 const sticker = document.getElementById("sticker");
@@ -98,6 +101,10 @@ let statsFetchController = null;
 let usernameDebounceTimer = null;
 let isSwitchingUsername = false;
 let queuedUsername = null;
+let isMenuOpen = false;
+let lastRenderedElapsedTenths = -1;
+let lastRenderedTotalTenths = -1;
+let lastRenderedHighTenths = -1;
 
 let menuSyncInterval = null;
 
@@ -115,10 +122,12 @@ function saveLocalUserStats(currentTotal) {
 }
 
 function renderUserStats(currentTotal) {
-  if (userHighScoreEl) userHighScoreEl.innerText = formatTime(highScore);
-  if (userTotalScoreEl) userTotalScoreEl.innerText = formatTime(currentTotal);
-  if (userWigglesEl) userWigglesEl.innerText = formatCount(wiggles);
-  if (userSpinsEl) userSpinsEl.innerText = formatCount(spins);
+  if (userHighScoreEl) userHighScoreEl.textContent = formatTime(highScore);
+  if (userTotalScoreEl) userTotalScoreEl.textContent = formatTime(currentTotal);
+  if (userWigglesEl) userWigglesEl.textContent = formatCount(wiggles);
+  if (userSpinsEl) userSpinsEl.textContent = formatCount(spins);
+  lastRenderedHighTenths = Math.round(highScore * 10);
+  lastRenderedTotalTenths = Math.round(currentTotal * 10);
 }
 
 renderUserStats(baseTotalScore);
@@ -214,16 +223,16 @@ async function fetchGlobalStats({ replaceUserStats = false } = {}) {
     if (statsFetchController !== controller) return;
 
     if (globalHighScoreEl && data.global_best !== undefined) {
-      globalHighScoreEl.innerText = formatTime(data.global_best);
+      globalHighScoreEl.textContent = formatTime(data.global_best);
     }
     if (globalTotalScoreEl && data.global_total !== undefined) {
-      globalTotalScoreEl.innerText = formatTime(data.global_total);
+      globalTotalScoreEl.textContent = formatTime(data.global_total);
     }
 
     if (globalWigglesEl && data.global_wiggles !== undefined)
-      globalWigglesEl.innerText = formatCount(data.global_wiggles);
+      globalWigglesEl.textContent = formatCount(data.global_wiggles);
     if (globalSpinsEl && data.global_spins !== undefined)
-      globalSpinsEl.innerText = formatCount(data.global_spins);
+      globalSpinsEl.textContent = formatCount(data.global_spins);
 
     if (requestedUsername !== "" && requestedUsername === username) {
       const serverBest = Number(data.user_best) || 0;
@@ -391,17 +400,34 @@ window.addEventListener("pagehide", flushProgress);
 function updateCounter() {
   const now = performance.now();
   const elapsed = (now - nyanStartTime) / 1000;
+  const elapsedTenths = Math.round(elapsed * 10);
 
-  counterEl.innerText = formatTime(elapsed);
+  if (elapsedTenths !== lastRenderedElapsedTenths) {
+    lastRenderedElapsedTenths = elapsedTenths;
+    counterEl.textContent = formatTime(elapsed);
+  }
 
   if (!isSwitchingUsername) {
     if (elapsed > highScore) {
       highScore = elapsed;
-      if (userHighScoreEl) userHighScoreEl.innerText = formatTime(highScore);
     }
 
-    const currentTotal = baseTotalScore + elapsed;
-    if (userTotalScoreEl) userTotalScoreEl.innerText = formatTime(currentTotal);
+    if (isMenuOpen) {
+      const highTenths = Math.round(highScore * 10);
+      if (highTenths !== lastRenderedHighTenths) {
+        lastRenderedHighTenths = highTenths;
+        if (userHighScoreEl)
+          userHighScoreEl.textContent = formatTime(highScore);
+      }
+
+      const currentTotal = baseTotalScore + elapsed;
+      const totalTenths = Math.round(currentTotal * 10);
+      if (totalTenths !== lastRenderedTotalTenths) {
+        lastRenderedTotalTenths = totalTenths;
+        if (userTotalScoreEl)
+          userTotalScoreEl.textContent = formatTime(currentTotal);
+      }
+    }
   }
 
   requestAnimationFrame(updateCounter);
@@ -490,14 +516,14 @@ sticker.addEventListener("click", () => {
 
       // Increase spins and save
       spins++;
-      if (userSpinsEl) userSpinsEl.innerText = formatCount(spins);
+      if (userSpinsEl) userSpinsEl.textContent = formatCount(spins);
       safeSetStorage("nyanSpins", spins.toString());
     } else {
       animationClass = "extra-seesaw";
 
       // Increase wiggles and save
       wiggles++;
-      if (userWigglesEl) userWigglesEl.innerText = formatCount(wiggles);
+      if (userWigglesEl) userWigglesEl.textContent = formatCount(wiggles);
       safeSetStorage("nyanWiggles", wiggles.toString());
     }
 
@@ -515,6 +541,7 @@ async function toggleMenu() {
   const isOpen = sideMenu.classList.contains("open");
 
   if (isOpen) {
+    isMenuOpen = false;
     sideMenu.classList.remove("open");
     sideMenu.inert = true;
     menuOverlay.classList.remove("visible");
@@ -524,9 +551,17 @@ async function toggleMenu() {
       menuSyncInterval = null;
     }
   } else {
+    isMenuOpen = true;
     sideMenu.inert = false;
     sideMenu.classList.add("open");
     menuOverlay.classList.add("visible");
+
+    if (!isSwitchingUsername) {
+      const currentTotal = isMemeActive
+        ? baseTotalScore + (performance.now() - nyanStartTime) / 1000
+        : baseTotalScore;
+      renderUserStats(currentTotal);
+    }
 
     if (menuSyncInterval) clearInterval(menuSyncInterval);
     menuSyncInterval = setInterval(() => {
