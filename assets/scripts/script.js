@@ -95,13 +95,22 @@ let currentSpeed = clampSpeed(safeGetStorage("nyanSpeed"));
 
 const BG_MUSIC_URLS = ["assets/sounds/sound.m4a", "assets/sounds/sound.webm"];
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
+const OfflineAudioCtx =
+  window.OfflineAudioContext || window.webkitOfflineAudioContext;
 
 let audioCtx = null;
 let masterGain = null;
 let bgMusicBuffer = null;
+let bgMusicBufferPromise = null;
 let bgMusicSource = null;
-let preloadedAudioData = null;
-let preloadPromise = null;
+let isAudioReady = !AudioCtx;
+
+function markAudioReady() {
+  isAudioReady = true;
+  if (startContainer) {
+    startContainer.textContent = "Click or tap Kovu to start\u2026";
+  }
+}
 
 function ensureAudioContext() {
   if (!audioCtx && AudioCtx) {
@@ -113,49 +122,45 @@ function ensureAudioContext() {
   return audioCtx;
 }
 
-async function fetchRawAudio(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return await response.arrayBuffer();
+function decodeAudio(decoderCtx, arrayBuffer) {
+  return new Promise((resolve, reject) => {
+    const result = decoderCtx.decodeAudioData(arrayBuffer, resolve, reject);
+    if (result && typeof result.then === "function") {
+      result.then(resolve, reject);
+    }
+  });
 }
 
-// Pre-fetch primary audio bytes on page load without creating AudioContext early
-if (AudioCtx) {
-  preloadPromise = fetchRawAudio(BG_MUSIC_URLS[0])
-    .then((data) => {
-      preloadedAudioData = data;
-      return data;
-    })
-    .catch((error) => {
-      console.warn(`Failed to preload ${BG_MUSIC_URLS[0]}:`, error);
-      return null;
-    });
-}
+async function preloadBgMusic() {
+  if (!AudioCtx) return null;
 
-async function decodeBgMusic(ctx) {
-  if (bgMusicBuffer) return bgMusicBuffer;
+  // Use OfflineAudioContext to pre-decode on page load without touching
+  // the live hardware AudioContext before a user gesture
+  const decoderCtx = OfflineAudioCtx
+    ? new OfflineAudioCtx(1, 1, 48000)
+    : ensureAudioContext();
+  if (!decoderCtx) return null;
 
-  const primaryData = preloadedAudioData || (await preloadPromise);
-  if (primaryData) {
+  for (const url of BG_MUSIC_URLS) {
     try {
-      bgMusicBuffer = await ctx.decodeAudioData(primaryData.slice(0));
-      return bgMusicBuffer;
+      const response = await fetch(url);
+      if (!response.ok) continue;
+      const arrayBuffer = await response.arrayBuffer();
+      const buffer = await decodeAudio(decoderCtx, arrayBuffer);
+      bgMusicBuffer = buffer;
+      return buffer;
     } catch (error) {
-      console.warn(`Failed to decode ${BG_MUSIC_URLS[0]}:`, error);
+      console.warn(`Failed to preload ${url}:`, error);
     }
   }
-
-  for (let i = 1; i < BG_MUSIC_URLS.length; i++) {
-    try {
-      const data = await fetchRawAudio(BG_MUSIC_URLS[i]);
-      bgMusicBuffer = await ctx.decodeAudioData(data);
-      return bgMusicBuffer;
-    } catch (error) {
-      console.warn(`Failed to decode ${BG_MUSIC_URLS[i]}:`, error);
-    }
-  }
-
   return null;
+}
+
+// Pre-fetch and pre-decode immediately on page load so tap playback is instant
+if (AudioCtx) {
+  bgMusicBufferPromise = preloadBgMusic().finally(markAudioReady);
+} else {
+  markAudioReady();
 }
 
 function startBgMusicSource(buffer) {
@@ -183,20 +188,30 @@ function startBgMusic() {
   const ctx = ensureAudioContext();
   if (!ctx) return;
 
-  const resumePromise =
-    ctx.state === "suspended" || ctx.state === "interrupted"
-      ? ctx.resume().catch((error) => {
-          console.log("Audio playback was blocked:", error);
-        })
-      : Promise.resolve();
+  const needsResume = ctx.state === "suspended" || ctx.state === "interrupted";
+  const resumePromise = needsResume
+    ? ctx.resume().catch((error) => {
+        console.log("Audio playback was blocked:", error);
+      })
+    : Promise.resolve();
+
+  if (bgMusicBuffer && !needsResume) {
+    startBgMusicSource(bgMusicBuffer);
+    return;
+  }
 
   // Schedule a 1-sample silent buffer synchronously to lock in iOS WebKit unlock
+  // while resume or pre-decoding finishes
   const unlock = ctx.createBufferSource();
   unlock.buffer = ctx.createBuffer(1, 1, 22050);
   unlock.connect(ctx.destination);
   unlock.start(0);
 
-  Promise.all([resumePromise, decodeBgMusic(ctx)]).then(([, buffer]) => {
+  if (!bgMusicBufferPromise) {
+    bgMusicBufferPromise = preloadBgMusic();
+  }
+
+  Promise.all([resumePromise, bgMusicBufferPromise]).then(([, buffer]) => {
     if (isMemeActive && buffer) {
       startBgMusicSource(buffer);
     }
@@ -742,6 +757,7 @@ if (window.visualViewport) {
 
 sticker.addEventListener("click", () => {
   if (!isMemeActive) {
+    if (!isAudioReady) return;
     isMemeActive = true;
     try {
       startBgMusic();
