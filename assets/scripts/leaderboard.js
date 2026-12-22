@@ -17,6 +17,7 @@ const sortSpinsBtn = document.getElementById("sort-spins");
 let allUsers = [];
 let currentSort = "total_time"; // Defaults to total time
 let lastServerTime = 0;
+let hasLoadedOnce = false;
 
 // 1. Generate the Starfield
 const starCount = 40;
@@ -59,7 +60,9 @@ function renderLeaderboard() {
   }
 
   // Sort the array based on the active criteria
-  allUsers.sort((a, b) => b[currentSort] - a[currentSort]);
+  allUsers.sort(
+    (a, b) => (Number(b[currentSort]) || 0) - (Number(a[currentSort]) || 0),
+  );
 
   // Update UI headers
   sortBestBtn.classList.remove("active-sort");
@@ -83,8 +86,10 @@ function renderLeaderboard() {
     if (index === 1) rankStr = "🥈";
     if (index === 2) rankStr = "🥉";
 
-    // NEW: Calculate online status (within the last 60 seconds)
-    const isOnline = lastServerTime - (user.last_seen || 0) <= 60;
+    // Calculate online status (within the last 60 seconds)
+    const lastSeen = Number(user.last_seen) || 0;
+    const isOnline =
+      lastServerTime > 0 && lastSeen > 0 && lastServerTime - lastSeen <= 60;
 
     const row = document.createElement("div");
     row.className = "lb-row";
@@ -137,12 +142,21 @@ async function fetchLeaderboard() {
     const data = await response.json();
 
     allUsers = data.users || [];
-    lastServerTime = data.server_time || 0; // Capture the server's clock
+    lastServerTime = Number(data.server_time) || 0; // Capture the server's clock
+    hasLoadedOnce = true;
 
     renderLeaderboard();
   } catch (error) {
     console.error("Failed to load leaderboard:", error);
-    // ... existing error HTML ...
+    if (!hasLoadedOnce) {
+      leaderboardContent.textContent = "";
+      const errorEl = document.createElement("div");
+      errorEl.style.textAlign = "center";
+      errorEl.style.padding = "40px";
+      errorEl.style.color = "#f44336";
+      errorEl.textContent = "Failed to load leaderboard. Retrying...";
+      leaderboardContent.appendChild(errorEl);
+    }
   }
 }
 
