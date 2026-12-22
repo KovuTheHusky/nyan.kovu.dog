@@ -74,11 +74,9 @@ function renderLeaderboard() {
   else sortTotalBtn.classList.add("active-sort");
 
   // Build the rows
+  const fragment = document.createDocumentFragment();
   allUsers.forEach((user, index) => {
-    const safeUsername = user.username
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
+    const username = String(user.username ?? "");
 
     let rankStr = `${index + 1}`;
     if (index === 0) rankStr = "🥇";
@@ -87,25 +85,46 @@ function renderLeaderboard() {
 
     // NEW: Calculate online status (within the last 60 seconds)
     const isOnline = lastServerTime - (user.last_seen || 0) <= 60;
-    const onlineHtml = isOnline
-      ? '<span class="online-dot" title="Online Now"></span>'
-      : "";
 
     const row = document.createElement("div");
     row.className = "lb-row";
 
-    // Add the onlineHtml variable right after the safeUsername
-    row.innerHTML = `
-      <div class="lb-rank">${rankStr}</div>
-      <div class="lb-name" title="${safeUsername}">${safeUsername}${onlineHtml}</div>
-      <div class="lb-total">${formatTime(user.total_time)}</div>
-      <div class="lb-best">${formatTime(user.best_time)}</div>
-      <div class="lb-wiggles">${formatCount(user.wiggles || 0)}</div>
-      <div class="lb-spins">${formatCount(user.spins || 0)}</div>
-    `;
+    const rankEl = document.createElement("div");
+    rankEl.className = "lb-rank";
+    rankEl.textContent = rankStr;
 
-    leaderboardContent.appendChild(row);
+    const nameEl = document.createElement("div");
+    nameEl.className = "lb-name";
+    nameEl.title = username;
+    nameEl.textContent = username;
+    if (isOnline) {
+      const onlineDot = document.createElement("span");
+      onlineDot.className = "online-dot";
+      onlineDot.title = "Online Now";
+      nameEl.appendChild(onlineDot);
+    }
+
+    const totalEl = document.createElement("div");
+    totalEl.className = "lb-total";
+    totalEl.textContent = formatTime(user.total_time);
+
+    const bestEl = document.createElement("div");
+    bestEl.className = "lb-best";
+    bestEl.textContent = formatTime(user.best_time);
+
+    const wigglesEl = document.createElement("div");
+    wigglesEl.className = "lb-wiggles";
+    wigglesEl.textContent = formatCount(user.wiggles || 0);
+
+    const spinsEl = document.createElement("div");
+    spinsEl.className = "lb-spins";
+    spinsEl.textContent = formatCount(user.spins || 0);
+
+    row.append(rankEl, nameEl, totalEl, bestEl, wigglesEl, spinsEl);
+    fragment.appendChild(row);
   });
+
+  leaderboardContent.appendChild(fragment);
 
   wrapper.scrollTop = previousScroll;
 }
