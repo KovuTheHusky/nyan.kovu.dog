@@ -39,57 +39,10 @@ body {
   opacity: 1;
 }
 
-.star {
-  position: absolute;
-  width: 4px;
-  height: 4px;
-  background-color: transparent;
-  animation: star-fly linear infinite, star-blink 0.8s steps(1) infinite;
-  will-change: left, box-shadow, transform;
-  transform: translateZ(0);
-}
-
-@keyframes star-fly {
-  from {
-    left: 100%;
-  }
-
-  to {
-    left: -10%;
-  }
-}
-
-@keyframes star-blink {
-  0% {
-    box-shadow: 0 0 white;
-  }
-
-  20% {
-    box-shadow:
-      0 0 white,
-      -4px 0 white, 4px 0 white,
-      0 -4px white, 0 4px white;
-  }
-
-  40% {
-    box-shadow:
-      -8px 0 white, 8px 0 white,
-      0 -8px white, 0 8px white;
-  }
-
-  60% {
-    box-shadow:
-      -4px -4px white, 4px -4px white,
-      -4px 4px white, 4px 4px white;
-  }
-
-  80% {
-    box-shadow: none;
-  }
-
-  100% {
-    box-shadow: none;
-  }
+#star-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 #meme-container {

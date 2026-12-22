@@ -407,35 +407,6 @@ function updateCounter() {
   requestAnimationFrame(updateCounter);
 }
 
-const starCount = 40;
-for (let i = 0; i < starCount; i++) {
-  const star = document.createElement("div");
-  star.className = "star";
-
-  const layer = Math.floor(Math.random() * 3);
-
-  let scale, duration;
-  if (layer === 0) {
-    scale = 0.5;
-    duration = 5;
-  } else if (layer === 1) {
-    scale = 1;
-    duration = 3.5;
-  } else {
-    scale = 1.5;
-    duration = 2;
-  }
-
-  star.style.transform = `scale(${scale})`;
-  star.style.top = `${Math.random() * 100}vh`;
-  star.style.animationDuration = `${duration}s, 0.8s`;
-
-  const delay = -(Math.random() * 5);
-  star.style.animationDelay = `${delay}s, ${delay}s`;
-
-  starContainer.appendChild(star);
-}
-
 const sliceCount = 60;
 const taperCount = 5;
 

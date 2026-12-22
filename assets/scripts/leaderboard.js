@@ -12,7 +12,6 @@ const formatCount = (num) => {
 
 const API_URL = "https://api.kovu.dog/nyan.php?dump";
 const leaderboardContent = document.getElementById("leaderboard-content");
-const starContainer = document.getElementById("star-container");
 
 const sortBestBtn = document.getElementById("sort-best");
 const sortTotalBtn = document.getElementById("sort-total");
@@ -24,33 +23,7 @@ let currentSort = "total_time"; // Defaults to total time
 let lastServerTime = 0;
 let hasLoadedOnce = false;
 
-// 1. Generate the Starfield
-const starCount = 40;
-for (let i = 0; i < starCount; i++) {
-  const star = document.createElement("div");
-  star.className = "star";
-  const layer = Math.floor(Math.random() * 3);
-  let scale, duration;
-  if (layer === 0) {
-    scale = 0.5;
-    duration = 5;
-  } else if (layer === 1) {
-    scale = 1;
-    duration = 3.5;
-  } else {
-    scale = 1.5;
-    duration = 2;
-  }
-
-  star.style.transform = `scale(${scale})`;
-  star.style.top = `${Math.random() * 100}vh`;
-  star.style.animationDuration = `${duration}s, 0.8s`;
-  const delay = -(Math.random() * 5);
-  star.style.animationDelay = `${delay}s, ${delay}s`;
-  starContainer.appendChild(star);
-}
-
-// 2. Render the Leaderboard
+// 1. Render the Leaderboard
 function renderLeaderboard() {
   // NEW: Save the user's exact scroll position before we wipe the table
   const wrapper = document.getElementById("leaderboard-wrapper");
