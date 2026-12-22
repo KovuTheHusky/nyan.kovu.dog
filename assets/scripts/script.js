@@ -29,9 +29,31 @@ const globalSpinsEl = document.getElementById("global-spins-display");
 const volumeWrapper = document.getElementById("volume-wrapper");
 const volumeSlider = document.getElementById("volume-slider");
 
+function safeGetStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage errors (private browsing, blocked cookies, full quota)
+  }
+}
+
+function clampVolume(value) {
+  const num = parseFloat(value);
+  if (!Number.isFinite(num)) return 0.5;
+  return Math.min(1, Math.max(0, num));
+}
+
 // Load saved volume or default to 50%
-let currentVolume = parseFloat(localStorage.getItem("nyanVolume"));
-if (isNaN(currentVolume)) currentVolume = 0.5;
+let currentVolume = clampVolume(safeGetStorage("nyanVolume"));
+if (bgMusic) bgMusic.volume = currentVolume;
 
 if (volumeSlider && volumeWrapper) {
   volumeSlider.value = currentVolume;
@@ -39,7 +61,7 @@ if (volumeSlider && volumeWrapper) {
   volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
 
   volumeSlider.addEventListener("input", (e) => {
-    currentVolume = parseFloat(e.target.value);
+    currentVolume = clampVolume(e.target.value);
 
     // Update the audio
     if (bgMusic) bgMusic.volume = currentVolume;
@@ -48,12 +70,12 @@ if (volumeSlider && volumeWrapper) {
     volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
 
     // Save preference
-    localStorage.setItem("nyanVolume", currentVolume.toString());
+    safeSetStorage("nyanVolume", currentVolume.toString());
   });
 }
 
-let wiggles = parseInt(localStorage.getItem("nyanWiggles")) || 0;
-let spins = parseInt(localStorage.getItem("nyanSpins")) || 0;
+let wiggles = parseInt(safeGetStorage("nyanWiggles"), 10) || 0;
+let spins = parseInt(safeGetStorage("nyanSpins"), 10) || 0;
 let lastSyncedWiggles = wiggles;
 let lastSyncedSpins = spins;
 
@@ -72,17 +94,17 @@ let queuedUsername = null;
 
 let menuSyncInterval = null;
 
-let username = localStorage.getItem("nyanUsername") || "";
+let username = safeGetStorage("nyanUsername") || "";
 if (usernameInput) usernameInput.value = username;
 
-let highScore = parseFloat(localStorage.getItem("nyanHighScore")) || 0;
-let baseTotalScore = parseFloat(localStorage.getItem("nyanTotalScore")) || 0;
+let highScore = parseFloat(safeGetStorage("nyanHighScore")) || 0;
+let baseTotalScore = parseFloat(safeGetStorage("nyanTotalScore")) || 0;
 
 function saveLocalUserStats(currentTotal) {
-  localStorage.setItem("nyanHighScore", highScore.toString());
-  localStorage.setItem("nyanTotalScore", currentTotal.toString());
-  localStorage.setItem("nyanWiggles", wiggles.toString());
-  localStorage.setItem("nyanSpins", spins.toString());
+  safeSetStorage("nyanHighScore", highScore.toString());
+  safeSetStorage("nyanTotalScore", currentTotal.toString());
+  safeSetStorage("nyanWiggles", wiggles.toString());
+  safeSetStorage("nyanSpins", spins.toString());
 }
 
 function renderUserStats(currentTotal) {
@@ -121,7 +143,7 @@ async function commitUsernameChange(rawUsername) {
     }
 
     username = nextUsername;
-    localStorage.setItem("nyanUsername", username);
+    safeSetStorage("nyanUsername", username);
 
     if (switchingNamedUser) {
       const elapsed = isMemeActive
@@ -325,8 +347,8 @@ function syncProgress() {
   }
 
   const currentTotal = baseTotalScore + elapsed;
-  localStorage.setItem("nyanHighScore", highScore.toString());
-  localStorage.setItem("nyanTotalScore", currentTotal.toString());
+  safeSetStorage("nyanHighScore", highScore.toString());
+  safeSetStorage("nyanTotalScore", currentTotal.toString());
 
   if (now - lastApiSyncTime >= 5000) {
     lastApiSyncTime = now;
@@ -468,14 +490,14 @@ sticker.addEventListener("click", () => {
       // Increase spins and save
       spins++;
       if (userSpinsEl) userSpinsEl.innerText = spins;
-      localStorage.setItem("nyanSpins", spins.toString());
+      safeSetStorage("nyanSpins", spins.toString());
     } else {
       animationClass = "extra-seesaw";
 
       // Increase wiggles and save
       wiggles++;
       if (userWigglesEl) userWigglesEl.innerText = wiggles;
-      localStorage.setItem("nyanWiggles", wiggles.toString());
+      safeSetStorage("nyanWiggles", wiggles.toString());
     }
 
     sticker.classList.add(animationClass);
