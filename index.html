@@ -13,6 +13,25 @@
       type="image/webp"
     />
     <title>🌈</title>
+    <script>
+      try {
+        const t = localStorage.getItem("nyanTheme");
+        const bgs = {
+          classic: "#003366",
+          synthwave: "#240046",
+          gameboy: "#0f380f",
+          space: "#050510",
+          disco: "#3d0066",
+        };
+        document.documentElement.style.setProperty(
+          "--theme-bg",
+          bgs[t] || bgs.classic,
+        );
+        if (t === "disco") {
+          document.documentElement.classList.add("theme-disco");
+        }
+      } catch {}
+    </script>
     <link rel="stylesheet" href="assets/styles/style.css" />
   </head>
   <body oncontextmenu="return false;">

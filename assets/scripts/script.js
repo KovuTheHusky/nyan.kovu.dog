@@ -928,8 +928,8 @@ let currentThemeIndex = Math.max(
 
 function applyTheme() {
   const theme = THEMES[currentThemeIndex];
-  document.body.classList.toggle("theme-disco", theme.disco);
-  document.body.style.backgroundColor = theme.bg;
+  document.documentElement.classList.toggle("theme-disco", theme.disco);
+  document.documentElement.style.setProperty("--theme-bg", theme.bg);
 
   if (window.starfield) {
     window.starfield.setColor(theme.starColor);
