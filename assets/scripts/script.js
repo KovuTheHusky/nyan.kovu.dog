@@ -61,10 +61,10 @@ const API_URL = "https://api.kovu.dog/nyan.php";
 
 let isMemeActive = false;
 let nyanStartTime = 0;
-let lastSaveTime = 0;
 let lastApiSyncElapsed = 0;
 let lastApiSyncTime = 0;
 let syncInFlightPromise = null;
+let persistenceInterval = null;
 let statsFetchController = null;
 let usernameDebounceTimer = null;
 let isSwitchingUsername = false;
@@ -271,6 +271,7 @@ async function updateGlobalStats(
   currentHighScore,
   currentElapsed,
   targetUsername = username,
+  { keepalive = false } = {},
 ) {
   if (syncInFlightPromise) return syncInFlightPromise;
 
@@ -285,6 +286,7 @@ async function updateGlobalStats(
       const response = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        keepalive: keepalive,
         body: JSON.stringify({
           username: targetUsername,
           best: currentHighScore,
@@ -312,6 +314,51 @@ async function updateGlobalStats(
   return syncInFlightPromise;
 }
 
+function syncProgress() {
+  if (!isMemeActive || isSwitchingUsername) return;
+
+  const now = performance.now();
+  const elapsed = (now - nyanStartTime) / 1000;
+
+  if (elapsed > highScore) {
+    highScore = elapsed;
+  }
+
+  const currentTotal = baseTotalScore + elapsed;
+  localStorage.setItem("nyanHighScore", highScore.toString());
+  localStorage.setItem("nyanTotalScore", currentTotal.toString());
+
+  if (now - lastApiSyncTime >= 5000) {
+    lastApiSyncTime = now;
+    updateGlobalStats(highScore, elapsed);
+  }
+}
+
+function flushProgress() {
+  if (!isMemeActive || isSwitchingUsername) return;
+
+  const now = performance.now();
+  const elapsed = (now - nyanStartTime) / 1000;
+
+  if (elapsed > highScore) {
+    highScore = elapsed;
+  }
+
+  const currentTotal = baseTotalScore + elapsed;
+  saveLocalUserStats(currentTotal);
+
+  lastApiSyncTime = now;
+  updateGlobalStats(highScore, elapsed, username, { keepalive: true });
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    flushProgress();
+  }
+});
+
+window.addEventListener("pagehide", flushProgress);
+
 function updateCounter() {
   const now = performance.now();
   const elapsed = (now - nyanStartTime) / 1000;
@@ -326,19 +373,6 @@ function updateCounter() {
 
     const currentTotal = baseTotalScore + elapsed;
     if (userTotalScoreEl) userTotalScoreEl.innerText = formatTime(currentTotal);
-
-    // 1. Local Storage Sync (Every 1 second)
-    if (now - lastSaveTime > 1000) {
-      localStorage.setItem("nyanHighScore", highScore.toString());
-      localStorage.setItem("nyanTotalScore", currentTotal.toString());
-      lastSaveTime = now;
-
-      // 2. Global Server Sync (Every 5 seconds)
-      if (now - lastApiSyncTime > 5000) {
-        lastApiSyncTime = now;
-        updateGlobalStats(highScore, elapsed);
-      }
-    }
   }
 
   requestAnimationFrame(updateCounter);
@@ -409,9 +443,10 @@ sticker.addEventListener("click", () => {
     counterContainer.style.display = "block";
 
     nyanStartTime = performance.now();
-    lastSaveTime = performance.now();
     lastApiSyncElapsed = 0;
-    lastApiSyncTime = performance.now();
+    lastApiSyncTime = nyanStartTime;
+    if (persistenceInterval) clearInterval(persistenceInterval);
+    persistenceInterval = setInterval(syncProgress, 1000);
     requestAnimationFrame(updateCounter);
 
     isMemeActive = true;
