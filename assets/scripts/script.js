@@ -2,15 +2,29 @@ const timeFormatter = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
-const countFormatter = new Intl.NumberFormat("en-US");
+const compactTimeFormatter = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  compactDisplay: "short",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const compactCountFormatter = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  compactDisplay: "short",
+  maximumFractionDigits: 1,
+});
 
 const formatTime = (num) => {
   const parsed = parseFloat(num);
   return timeFormatter.format(Number.isFinite(parsed) ? parsed : 0);
 };
-const formatCount = (num) => {
+const formatCompactTime = (num) => {
+  const parsed = parseFloat(num);
+  return compactTimeFormatter.format(Number.isFinite(parsed) ? parsed : 0);
+};
+const formatCompactCount = (num) => {
   const parsed = parseInt(num, 10);
-  return countFormatter.format(Number.isFinite(parsed) ? parsed : 0);
+  return compactCountFormatter.format(Number.isFinite(parsed) ? parsed : 0);
 };
 
 const sticker = document.getElementById("sticker");
@@ -122,10 +136,12 @@ function saveLocalUserStats(currentTotal) {
 }
 
 function renderUserStats(currentTotal) {
-  if (userHighScoreEl) userHighScoreEl.textContent = formatTime(highScore);
-  if (userTotalScoreEl) userTotalScoreEl.textContent = formatTime(currentTotal);
-  if (userWigglesEl) userWigglesEl.textContent = formatCount(wiggles);
-  if (userSpinsEl) userSpinsEl.textContent = formatCount(spins);
+  if (userHighScoreEl)
+    userHighScoreEl.textContent = formatCompactTime(highScore);
+  if (userTotalScoreEl)
+    userTotalScoreEl.textContent = formatCompactTime(currentTotal);
+  if (userWigglesEl) userWigglesEl.textContent = formatCompactCount(wiggles);
+  if (userSpinsEl) userSpinsEl.textContent = formatCompactCount(spins);
   lastRenderedHighTenths = Math.round(highScore * 10);
   lastRenderedTotalTenths = Math.round(currentTotal * 10);
 }
@@ -223,16 +239,16 @@ async function fetchGlobalStats({ replaceUserStats = false } = {}) {
     if (statsFetchController !== controller) return;
 
     if (globalHighScoreEl && data.global_best !== undefined) {
-      globalHighScoreEl.textContent = formatTime(data.global_best);
+      globalHighScoreEl.textContent = formatCompactTime(data.global_best);
     }
     if (globalTotalScoreEl && data.global_total !== undefined) {
-      globalTotalScoreEl.textContent = formatTime(data.global_total);
+      globalTotalScoreEl.textContent = formatCompactTime(data.global_total);
     }
 
     if (globalWigglesEl && data.global_wiggles !== undefined)
-      globalWigglesEl.textContent = formatCount(data.global_wiggles);
+      globalWigglesEl.textContent = formatCompactCount(data.global_wiggles);
     if (globalSpinsEl && data.global_spins !== undefined)
-      globalSpinsEl.textContent = formatCount(data.global_spins);
+      globalSpinsEl.textContent = formatCompactCount(data.global_spins);
 
     if (requestedUsername !== "" && requestedUsername === username) {
       const serverBest = Number(data.user_best) || 0;
@@ -417,7 +433,7 @@ function updateCounter() {
       if (highTenths !== lastRenderedHighTenths) {
         lastRenderedHighTenths = highTenths;
         if (userHighScoreEl)
-          userHighScoreEl.textContent = formatTime(highScore);
+          userHighScoreEl.textContent = formatCompactTime(highScore);
       }
 
       const currentTotal = baseTotalScore + elapsed;
@@ -425,7 +441,7 @@ function updateCounter() {
       if (totalTenths !== lastRenderedTotalTenths) {
         lastRenderedTotalTenths = totalTenths;
         if (userTotalScoreEl)
-          userTotalScoreEl.textContent = formatTime(currentTotal);
+          userTotalScoreEl.textContent = formatCompactTime(currentTotal);
       }
     }
   }
@@ -516,14 +532,15 @@ sticker.addEventListener("click", () => {
 
       // Increase spins and save
       spins++;
-      if (userSpinsEl) userSpinsEl.textContent = formatCount(spins);
+      if (userSpinsEl) userSpinsEl.textContent = formatCompactCount(spins);
       safeSetStorage("nyanSpins", spins.toString());
     } else {
       animationClass = "extra-seesaw";
 
       // Increase wiggles and save
       wiggles++;
-      if (userWigglesEl) userWigglesEl.textContent = formatCount(wiggles);
+      if (userWigglesEl)
+        userWigglesEl.textContent = formatCompactCount(wiggles);
       safeSetStorage("nyanWiggles", wiggles.toString());
     }
 

@@ -1,16 +1,35 @@
-const timeFormatter = new Intl.NumberFormat("en-US", {
+const fullTimeFormatter = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
-const countFormatter = new Intl.NumberFormat("en-US");
+const fullCountFormatter = new Intl.NumberFormat("en-US");
+const compactTimeFormatter = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  compactDisplay: "short",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const compactCountFormatter = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  compactDisplay: "short",
+  maximumFractionDigits: 1,
+});
 
 const formatTime = (num) => {
   const parsed = parseFloat(num);
-  return timeFormatter.format(Number.isFinite(parsed) ? parsed : 0);
+  return compactTimeFormatter.format(Number.isFinite(parsed) ? parsed : 0);
+};
+const formatFullTime = (num) => {
+  const parsed = parseFloat(num);
+  return fullTimeFormatter.format(Number.isFinite(parsed) ? parsed : 0);
 };
 const formatCount = (num) => {
   const parsed = parseInt(num, 10);
-  return countFormatter.format(Number.isFinite(parsed) ? parsed : 0);
+  return compactCountFormatter.format(Number.isFinite(parsed) ? parsed : 0);
+};
+const formatFullCount = (num) => {
+  const parsed = parseInt(num, 10);
+  return fullCountFormatter.format(Number.isFinite(parsed) ? parsed : 0);
 };
 
 const API_URL = "https://api.kovu.dog/nyan.php?dump";
@@ -73,9 +92,13 @@ function createLeaderboardRow() {
     username: null,
     isOnline: false,
     total: null,
+    totalFull: null,
     best: null,
+    bestFull: null,
     wiggles: null,
+    wigglesFull: null,
     spins: null,
+    spinsFull: null,
   };
 }
 
@@ -144,9 +167,13 @@ function renderLeaderboard() {
       lastServerTime > 0 && lastSeen > 0 && lastServerTime - lastSeen <= 60;
 
     const totalStr = formatTime(user.total_time);
+    const totalFull = formatFullTime(user.total_time);
     const bestStr = formatTime(user.best_time);
+    const bestFull = formatFullTime(user.best_time);
     const wigglesStr = formatCount(user.wiggles || 0);
+    const wigglesFull = formatFullCount(user.wiggles || 0);
     const spinsStr = formatCount(user.spins || 0);
+    const spinsFull = formatFullCount(user.spins || 0);
 
     if (entry.rank !== rankStr) {
       entry.rank = rankStr;
@@ -172,20 +199,36 @@ function renderLeaderboard() {
       entry.total = totalStr;
       entry.totalEl.textContent = totalStr;
     }
+    if (entry.totalFull !== totalFull) {
+      entry.totalFull = totalFull;
+      entry.totalEl.title = totalFull;
+    }
 
     if (entry.best !== bestStr) {
       entry.best = bestStr;
       entry.bestEl.textContent = bestStr;
+    }
+    if (entry.bestFull !== bestFull) {
+      entry.bestFull = bestFull;
+      entry.bestEl.title = bestFull;
     }
 
     if (entry.wiggles !== wigglesStr) {
       entry.wiggles = wigglesStr;
       entry.wigglesEl.textContent = wigglesStr;
     }
+    if (entry.wigglesFull !== wigglesFull) {
+      entry.wigglesFull = wigglesFull;
+      entry.wigglesEl.title = wigglesFull;
+    }
 
     if (entry.spins !== spinsStr) {
       entry.spins = spinsStr;
       entry.spinsEl.textContent = spinsStr;
+    }
+    if (entry.spinsFull !== spinsFull) {
+      entry.spinsFull = spinsFull;
+      entry.spinsEl.title = spinsFull;
     }
   });
 
