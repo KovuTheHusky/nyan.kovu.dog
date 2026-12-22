@@ -90,33 +90,45 @@ function clampSpeed(value) {
   return Math.min(MAX_SPEED, Math.max(MIN_SPEED, num));
 }
 
+function supportsMediaVolume() {
+  const testAudio = document.createElement("audio");
+  testAudio.volume = 0.5;
+  return testAudio.volume !== 1;
+}
+
 // Load saved volume or default to 50%
 let currentVolume = clampVolume(safeGetStorage("nyanVolume"));
-if (bgMusic) bgMusic.volume = currentVolume;
+const canControlVolume = supportsMediaVolume();
+if (bgMusic && canControlVolume) bgMusic.volume = currentVolume;
 
 if (volumeSlider && volumeWrapper) {
-  volumeSlider.value = currentVolume;
-  // Paint the initial background fill
-  volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
-  if (volumeLabel) {
-    volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
-  }
-
-  volumeSlider.addEventListener("input", (e) => {
-    currentVolume = clampVolume(e.target.value);
-
-    // Update the audio
-    if (bgMusic) bgMusic.volume = currentVolume;
-
-    // Update the visual gauge fill and label
+  if (!canControlVolume) {
+    volumeWrapper.hidden = true;
+    volumeWrapper.style.display = "none";
+  } else {
+    volumeSlider.value = currentVolume;
+    // Paint the initial background fill
     volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
     if (volumeLabel) {
       volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
     }
 
-    // Save preference
-    safeSetStorage("nyanVolume", currentVolume.toString());
-  });
+    volumeSlider.addEventListener("input", (e) => {
+      currentVolume = clampVolume(e.target.value);
+
+      // Update the audio
+      if (bgMusic) bgMusic.volume = currentVolume;
+
+      // Update the visual gauge fill and label
+      volumeWrapper.style.setProperty("--vol-fill", `${currentVolume * 100}%`);
+      if (volumeLabel) {
+        volumeLabel.textContent = `Volume: ${Math.round(currentVolume * 100)}%`;
+      }
+
+      // Save preference
+      safeSetStorage("nyanVolume", currentVolume.toString());
+    });
+  }
 }
 
 // Load saved speed or default to 1.0x
